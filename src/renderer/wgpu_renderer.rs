@@ -16,7 +16,9 @@
 //! native Wayland backend). Multi-window callers (T.6) construct
 //! additional [`SurfaceState`]s against the same [`GpuShared`].
 
-use super::sprite::{make_quad_vertices, orthographic_projection, SpriteVertex, QUAD_INDICES};
+use super::sprite::{
+    make_quad_vertices, make_uv_quad_vertices, orthographic_projection, SpriteVertex, QUAD_INDICES,
+};
 use super::texture::GpuTexture;
 use crate::animation::frame::Frame;
 use crate::constants::MAX_QUADS;
@@ -175,6 +177,25 @@ const MAX_GUIDES: usize = 2;
 /// four edges, the snapping guides, then the edit-mode bar.
 const UI_QUADS: usize = 5 + MAX_GUIDES + 1;
 
+/// Quads drawn before every entity: the backdrop.
+const BACKDROP_QUADS: usize = 1;
+
+/// How a backdrop picture is laid on a surface: stretched over the whole
+/// of it — a colour, a gradient — or covering it, cut to its shape and
+/// centred, as a photo is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackdropFit {
+    Stretch,
+    Cover,
+}
+
+/// What a surface draws under the characters, where there is nothing to
+/// show through: a live wallpaper's.
+struct Backdrop {
+    texture: GpuTexture,
+    fit: BackdropFit,
+}
+
 /// Per-window render state.
 pub struct SurfaceState {
     target: Target,
@@ -199,6 +220,12 @@ pub struct SurfaceState {
     /// `true` while the scene is over the quad cap — gates the
     /// overflow warning to once per episode instead of once per frame.
     quad_overflow_logged: bool,
+    /// Drawn under everything ([`Self::set_backdrop`]); none on a desktop
+    /// overlay, which shows the desktop through.
+    backdrop: Option<Backdrop>,
+    /// How many times the backdrop was set: in the frame key, so a new
+    /// one is drawn.
+    backdrop_sets: u64,
 }
 
 /// The composite the single-window paths use: shared GPU state plus
@@ -1012,7 +1039,48 @@ impl SurfaceState {
             dynamic_vertex_buffer,
             quad_vertices: Vec::with_capacity(MAX_QUADS * 4),
             quad_overflow_logged: false,
+            backdrop: None,
+            backdrop_sets: 0,
         }
+    }
+
+    /// Draw `backdrop` under everything from now on, laid on the surface
+    /// as its fit says; `None` for nothing (transparent). A picture larger
+    /// than the device's textures is made smaller first.
+    pub fn set_backdrop(&mut self, shared: &GpuShared, backdrop: Option<(&Frame, BackdropFit)>) {
+        self.backdrop_sets += 1;
+        self.backdrop = None;
+        let Some((frame, fit)) = backdrop else {
+            return;
+        };
+        let max = shared.device.limits().max_texture_dimension_2d;
+        let fitted = if frame.width > max || frame.height > max {
+            match frame.clone().resized(max) {
+                Ok(smaller) => std::borrow::Cow::Owned(smaller),
+                Err(e) => {
+                    tracing::warn!("The backdrop could not be made smaller: {e}");
+                    return;
+                }
+            }
+        } else {
+            std::borrow::Cow::Borrowed(frame)
+        };
+        if !fitted.is_drawable() {
+            tracing::warn!(
+                "A backdrop of {}x{} cannot be drawn",
+                frame.width,
+                frame.height
+            );
+            return;
+        }
+        let texture = GpuTexture::from_frame(
+            &shared.device,
+            &shared.queue,
+            &fitted,
+            &shared.texture_bind_group_layout,
+            "backdrop",
+        );
+        self.backdrop = Some(Backdrop { texture, fit });
     }
 
     /// Hand the finished frame to the screen: a swapchain present, or the
@@ -1052,6 +1120,7 @@ impl SurfaceState {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let bits = |v: f32, h: &mut std::collections::hash_map::DefaultHasher| v.to_bits().hash(h);
         (self.window_width, self.window_height, edit_mode).hash(&mut h);
+        (self.backdrop.is_some(), self.backdrop_sets).hash(&mut h);
         for v in [self.pixel_scale, origin.0, origin.1] {
             bits(v, &mut h);
         }
@@ -1222,6 +1291,7 @@ impl SurfaceState {
         // through `Borrow`, so the borrow is all the lookup needs.
         enum Texture<'e> {
             Entity(&'e str),
+            Backdrop,
             EditBar,
             Selection,
             Marquee,
@@ -1232,7 +1302,24 @@ impl SurfaceState {
             texture: Texture<'e>,
         }
 
-        let mut draws: Vec<DrawCmd<'e>> = Vec::with_capacity(entities.len() + 2);
+        let mut draws: Vec<DrawCmd<'e>> = Vec::with_capacity(entities.len() + 3);
+
+        // The backdrop, under everything, over the whole surface.
+        if let Some(backdrop) = &self.backdrop {
+            let uv = backdrop_uv(
+                backdrop.fit,
+                (backdrop.texture.width, backdrop.texture.height),
+                (self.window_width, self.window_height),
+            );
+            let (w, h) = (self.window_width as f32, self.window_height as f32);
+            self.quad_vertices
+                .extend_from_slice(&make_uv_quad_vertices((0.0, 0.0, w, h), uv));
+            draws.push(DrawCmd {
+                quad_index: quad_idx,
+                texture: Texture::Backdrop,
+            });
+            quad_idx += BACKDROP_QUADS;
+        }
 
         let mut overflowed = false;
         for entity in entities {
@@ -1403,6 +1490,10 @@ impl SurfaceState {
             for cmd in &draws {
                 // Bind the right texture
                 let texture = match cmd.texture {
+                    Texture::Backdrop => match &self.backdrop {
+                        Some(backdrop) => &backdrop.texture,
+                        None => continue,
+                    },
                     Texture::EditBar => &shared.edit_bar_tex,
                     Texture::Selection => &shared.selection_tex,
                     Texture::Marquee => &shared.marquee_tex,
@@ -1692,13 +1783,65 @@ fn room_for_entity(quad_idx: usize) -> bool {
     quad_idx + 2 + UI_QUADS <= MAX_QUADS
 }
 
+/// The part of a `texture`-sized picture a `window` shows, as `[u0, v0,
+/// u1, v1]`: all of it, stretched; or, covering, the middle of it in the
+/// window's shape.
+fn backdrop_uv(fit: BackdropFit, texture: (u32, u32), window: (u32, u32)) -> [f32; 4] {
+    let aspect = |(w, h): (u32, u32)| w.max(1) as f32 / h.max(1) as f32;
+    let (picture, window) = (aspect(texture), aspect(window));
+    match fit {
+        BackdropFit::Stretch => [0.0, 0.0, 1.0, 1.0],
+        BackdropFit::Cover if picture > window => {
+            let part = window / picture;
+            let from = (1.0 - part) / 2.0;
+            [from, 0.0, from + part, 1.0]
+        }
+        BackdropFit::Cover => {
+            let part = picture / window;
+            let from = (1.0 - part) / 2.0;
+            [0.0, from, 1.0, from + part]
+        }
+    }
+}
+
+#[cfg(test)]
+mod backdrop_tests {
+    use super::*;
+
+    #[test]
+    fn a_stretched_backdrop_shows_all_of_itself() {
+        assert_eq!(
+            backdrop_uv(BackdropFit::Stretch, (1, 256), (400, 800)),
+            [0.0, 0.0, 1.0, 1.0]
+        );
+    }
+
+    #[test]
+    fn a_covering_picture_shows_its_middle_in_the_windows_shape() {
+        // A 4:3 photo on a 1:2 phone: the middle 3/8 of its width.
+        let [u0, v0, u1, v1] = backdrop_uv(BackdropFit::Cover, (400, 300), (500, 1000));
+        assert_eq!((v0, v1), (0.0, 1.0));
+        assert!((u1 - u0 - 0.375).abs() < 1e-6 && (u0 - 0.3125).abs() < 1e-6);
+        // A tall picture on a wide window: the middle band of its height.
+        let [u0, v0, u1, v1] = backdrop_uv(BackdropFit::Cover, (100, 400), (800, 400));
+        assert_eq!((u0, u1), (0.0, 1.0));
+        assert!((v1 - v0 - 0.125).abs() < 1e-6 && (v0 - 0.4375).abs() < 1e-6);
+        // The same shape: all of it.
+        assert_eq!(
+            backdrop_uv(BackdropFit::Cover, (200, 400), (100, 200)),
+            [0.0, 0.0, 1.0, 1.0]
+        );
+    }
+}
+
 #[cfg(test)]
 mod quad_budget_tests {
     use super::*;
 
     #[test]
     fn every_entity_selected_still_fits_with_the_rectangle_and_edit_bar() {
-        let mut quad = 0;
+        // Under a backdrop, as a wallpaper draws.
+        let mut quad = BACKDROP_QUADS;
         for _ in 0..crate::constants::MAX_ENTITIES {
             assert!(room_for_entity(quad), "entity dropped at quad {quad}");
             quad += 2; // sprite + highlight

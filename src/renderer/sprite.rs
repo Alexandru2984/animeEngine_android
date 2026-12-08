@@ -82,6 +82,36 @@ pub fn make_quad_vertices(
     ]
 }
 
+/// Vertices for an opaque quad at `rect` (`x, y, w, h`) showing the part
+/// `uv` (`[u0, v0, u1, v1]`) of its texture.
+pub fn make_uv_quad_vertices(rect: (f32, f32, f32, f32), uv: [f32; 4]) -> [SpriteVertex; 4] {
+    let (x, y, w, h) = rect;
+    let [u0, v0, u1, v1] = uv;
+    let color = [1.0; 4];
+    [
+        SpriteVertex {
+            position: [x, y],
+            tex_coord: [u0, v0],
+            color,
+        },
+        SpriteVertex {
+            position: [x + w, y],
+            tex_coord: [u1, v0],
+            color,
+        },
+        SpriteVertex {
+            position: [x, y + h],
+            tex_coord: [u0, v1],
+            color,
+        },
+        SpriteVertex {
+            position: [x + w, y + h],
+            tex_coord: [u1, v1],
+            color,
+        },
+    ]
+}
+
 /// Standard quad indices (two triangles)
 pub const QUAD_INDICES: [u16; 6] = [0, 1, 2, 1, 3, 2];
 

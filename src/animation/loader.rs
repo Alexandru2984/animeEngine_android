@@ -497,7 +497,7 @@ pub(crate) fn content_format(path: &Path) -> Option<image::ImageFormat> {
 /// at once (found by the `content_sniff` fuzz target). A decoder made
 /// with `new` has no limits, and `ImageReader`'s own allow 512 MiB at any
 /// size; `image` checks these before it allocates.
-pub(crate) fn decode_limits() -> image::Limits {
+pub fn decode_limits() -> image::Limits {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_DIM);
     limits.max_image_height = Some(MAX_IMAGE_DIM);
@@ -508,7 +508,7 @@ pub(crate) fn decode_limits() -> image::Limits {
 /// Open a picture by what it holds, not by its name (`content_format`);
 /// only the formats this app is built to decode can come out, and within
 /// [`decode_limits`].
-pub(crate) fn open_image(path: &Path) -> image::ImageResult<image::DynamicImage> {
+pub fn open_image(path: &Path) -> image::ImageResult<image::DynamicImage> {
     let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
     reader.limits(decode_limits());
     reader.decode()

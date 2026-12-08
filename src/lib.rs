@@ -17,7 +17,6 @@ pub mod chosen_apps;
 #[cfg(feature = "desktop")]
 pub mod clipboard;
 pub mod config;
-#[cfg(feature = "desktop")]
 pub mod config_watch;
 pub mod constants;
 pub mod crash;

@@ -20,9 +20,12 @@
 //! both.
 
 use crate::config::AppConfig;
+#[cfg(feature = "desktop")]
 use crate::outcomes::OutcomeCtx;
 use crate::scene::Scene;
+#[cfg(feature = "desktop")]
 use crate::ui::Warning;
+#[cfg(feature = "desktop")]
 use std::collections::{BTreeSet, HashSet};
 use std::sync::mpsc;
 use std::time::{Instant, SystemTime};
@@ -115,6 +118,16 @@ impl ConfigWatcher {
         }
     }
 
+    /// Look at the file at the next poll, however soon: a view coming
+    /// back into sight shows the scene as it now is, not for a moment as
+    /// it was.
+    pub fn check_soon(&mut self) {
+        let interval = std::time::Duration::from_secs(CHECK_INTERVAL_SECS);
+        if let Some(then) = Instant::now().checked_sub(interval) {
+            self.last_check = then;
+        }
+    }
+
     /// Read the file at the next poll, changed or not, and drop a reload
     /// still running — for a backup just put in its place, which the
     /// caller has dropped its unsaved edits for (`Transfer::Restored`).
@@ -197,6 +210,7 @@ impl ConfigWatcher {
 
 /// Act on what [`ConfigWatcher::poll`] found — the same way on both
 /// backends.
+#[cfg(feature = "desktop")]
 pub fn handle(
     poll: Poll,
     ctx: &mut OutcomeCtx<'_>,
@@ -245,6 +259,7 @@ pub fn handle(
 /// Textures are diffed by entity id, so characters that survive the
 /// reload keep their GPU memory instead of being re-uploaded, and ones
 /// that are gone do not stay resident.
+#[cfg(feature = "desktop")]
 fn install(result: Reloaded, ctx: &mut OutcomeCtx<'_>, config: &mut AppConfig) {
     if let Some(renderer) = ctx.renderer.as_deref_mut() {
         let new_ids: HashSet<&str> = result
@@ -305,6 +320,14 @@ fn should_check(since_last_check_secs: u64, config_dirty: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checking_soon_makes_the_next_poll_look() {
+        let mut watcher = ConfigWatcher::new();
+        assert!(!should_check(watcher.last_check.elapsed().as_secs(), false));
+        watcher.check_soon();
+        assert!(should_check(watcher.last_check.elapsed().as_secs(), false));
+    }
 
     #[test]
     fn checks_are_throttled_to_the_interval() {
