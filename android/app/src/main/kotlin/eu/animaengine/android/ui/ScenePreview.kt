@@ -4,9 +4,17 @@ import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,7 +31,13 @@ import eu.animaengine.android.engine.EngineRunner
  * sight (stopped activity).
  */
 @Composable
-fun ScenePreview(runner: EngineRunner, modifier: Modifier = Modifier) {
+fun ScenePreview(
+    runner: EngineRunner,
+    modifier: Modifier = Modifier,
+    stageAspect: Float? = null,
+    shape: Shape = RectangleShape,
+    onTouchEnd: () -> Unit = {},
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, runner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -37,18 +51,29 @@ fun ScenePreview(runner: EngineRunner, modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val description = stringResource(R.string.preview_description)
-    AndroidView(
-        factory = { context -> engineSurface(context, runner) },
-        modifier = modifier.semantics { contentDescription = description },
-    )
+    val touchEnd = rememberUpdatedState(onTouchEnd)
+    // The stage whole, as the screen shows it, in the middle of the space.
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val shaped = if (stageAspect != null) Modifier.aspectRatio(stageAspect) else Modifier.fillMaxSize()
+        AndroidView(
+            factory = { context -> engineSurface(context, runner) { touchEnd.value() } },
+            modifier = shaped.clip(shape).semantics { contentDescription = description },
+        )
+    }
 }
 
 @SuppressLint("ClickableViewAccessibility") // Touches feed the engine; the preview has no click action.
-private fun engineSurface(context: android.content.Context, runner: EngineRunner): SurfaceView =
+private fun engineSurface(
+    context: android.content.Context,
+    runner: EngineRunner,
+    onTouchEnd: () -> Unit,
+): SurfaceView =
     SurfaceView(context).apply {
         holder.addCallback(SurfaceBinding(runner, resources.displayMetrics.density))
         setOnTouchListener { _, event: MotionEvent ->
             runner.pointer(event)
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) onTouchEnd()
             true
         }
     }
@@ -61,7 +86,7 @@ class SurfaceBinding(private val runner: EngineRunner, private val density: Floa
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (attached) {
-            runner.resize(width, height)
+            runner.resize(holder.surface, width, height)
         } else {
             runner.attachSurface(holder.surface, width, height, density)
             attached = true
@@ -69,7 +94,7 @@ class SurfaceBinding(private val runner: EngineRunner, private val density: Floa
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        runner.detachSurfaceBlocking()
+        runner.detachSurfaceBlocking(holder.surface)
         attached = false
     }
 }

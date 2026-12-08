@@ -90,6 +90,14 @@ object NativeEngine {
     /** `key=value` lines describing the engine and its renderer. */
     @JvmStatic
     external fun diagnostics(handle: Long): String
+
+    /** Lay the scene out on a [width]×[height] stage, in dp, shown scaled in the view. */
+    @JvmStatic
+    external fun setStage(handle: Long, width: Float, height: Float)
+
+    /** Answer a JSON request (`crates/anima-android/src/commands.rs`) with JSON. */
+    @JvmStatic
+    external fun call(handle: Long, request: String): String
 }
 
 /** Where the engine keeps its files: all inside the app's private storage. */

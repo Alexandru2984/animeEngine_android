@@ -14,6 +14,7 @@
          12 on, data_extraction_rules keeps the scene out of cloud backups
          and lets it move to a new phone. -->
     <application
+        android:name=".AnimaApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"

@@ -3,43 +3,56 @@ package eu.animaengine.android.ui
 import android.app.Application
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import eu.animaengine.android.AnimaApp
 import eu.animaengine.android.R
-import eu.animaengine.android.engine.EngineRunner
+import eu.animaengine.android.engine.EngineException
 import eu.animaengine.android.engine.EngineStatus
+import kotlinx.coroutines.launch
 
-/** The in-app preview's engine: it outlives a rotation, and goes with the screen. */
-class PreviewViewModel(app: Application) : AndroidViewModel(app) {
-    val runner = EngineRunner(app, "preview")
+/** The home screen's view of the app engine: what scene it shows, and whether it is paused. */
+class HomeViewModel(app: Application) : AndroidViewModel(app) {
+    private val anima = app as AnimaApp
+    val runner = anima.engine
+    val stageAspect = anima.stageAspect
     var paused by mutableStateOf(false)
+        private set
+    var activeScene by mutableStateOf<String?>(null)
+        private set
+    var characters by mutableIntStateOf(0)
         private set
 
     fun togglePause() {
@@ -47,66 +60,110 @@ class PreviewViewModel(app: Application) : AndroidViewModel(app) {
         runner.setPaused(paused)
     }
 
-    override fun onCleared() = runner.release()
+    /** What the scene is now: back from the editor or the scenes, it may have changed. */
+    fun refresh() {
+        viewModelScope.launch {
+            try {
+                val state = anima.client.state()
+                activeScene = state.activeScene
+                characters = state.characters.size
+                anima.applyFrameRate(anima.client.settings().frameRate)
+            } catch (_: EngineException) {
+                // The status line says why.
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(viewModel: PreviewViewModel) {
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onEdit: () -> Unit,
+    onScenes: () -> Unit,
+    onLibrary: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val status by viewModel.runner.status.collectAsStateWithLifecycle()
-    var diagnostics by rememberSaveable { mutableStateOf<String?>(null) }
-    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+    val ready = status is EngineStatus.Ready
+    // On arrival, and each time the engine comes up.
+    LaunchedEffect(ready) { if (ready) viewModel.refresh() }
 
     Scaffold(
-        topBar = { CenterAlignedTopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = onSettings) {
+                        AppIcon(R.drawable.ic_settings, stringResource(R.string.settings_title))
+                    }
+                },
+            )
+        },
     ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                ScenePreview(viewModel.runner, Modifier.fillMaxSize())
-                StatusOverlay(status, viewModel.paused, Modifier.align(Alignment.TopCenter))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Button(
-                    onClick = viewModel::togglePause,
-                    enabled = status is EngineStatus.Ready,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(if (viewModel.paused) R.string.action_resume else R.string.action_pause))
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val wide = maxWidth > maxHeight && maxWidth >= 600.dp
+            val preview = @Composable { modifier: Modifier ->
+                Box(modifier.padding(16.dp)) {
+                    ScenePreview(
+                        viewModel.runner,
+                        Modifier.fillMaxSize(),
+                        stageAspect = viewModel.stageAspect,
+                        shape = MaterialTheme.shapes.large,
+                    )
+                    StatusOverlay(status, viewModel.paused, Modifier.align(Alignment.TopCenter))
+                    FilledTonalIconButton(
+                        onClick = viewModel::togglePause,
+                        enabled = ready,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                    ) {
+                        if (viewModel.paused) {
+                            AppIcon(R.drawable.ic_play, stringResource(R.string.action_resume))
+                        } else {
+                            AppIcon(R.drawable.ic_pause, stringResource(R.string.action_pause))
+                        }
+                    }
                 }
-                OutlinedButton(
-                    onClick = {
-                        diagnostics = viewModel.runner.diagnostics()
-                        showDiagnostics = true
-                    },
-                    modifier = Modifier.weight(1f),
+            }
+            val actions = @Composable { modifier: Modifier ->
+                Column(
+                    modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(stringResource(R.string.action_diagnostics))
+                    Text(
+                        viewModel.activeScene ?: stringResource(R.string.home_unsaved_scene),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        pluralStringResource(R.plurals.home_characters, viewModel.characters, viewModel.characters),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onEdit, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.home_edit_scene))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = onScenes, enabled = ready, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.scenes_title))
+                        }
+                        OutlinedButton(onClick = onLibrary, enabled = ready, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.library_title))
+                        }
+                    }
+                }
+            }
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    preview(Modifier.weight(1f).fillMaxHeight())
+                    actions(Modifier.width(320.dp).fillMaxHeight())
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    preview(Modifier.weight(1f).fillMaxWidth())
+                    actions(Modifier.fillMaxWidth())
                 }
             }
         }
-    }
-
-    if (showDiagnostics) {
-        AlertDialog(
-            onDismissRequest = { showDiagnostics = false },
-            confirmButton = {
-                TextButton(onClick = { showDiagnostics = false }) { Text(stringResource(R.string.action_close)) }
-            },
-            title = { Text(stringResource(R.string.diagnostics_title)) },
-            text = {
-                Text(
-                    text = diagnostics ?: stringResource(R.string.diagnostics_unavailable),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            },
-        )
     }
 }
 

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">animaEngine</string>
 
-    <string name="preview_description">Scene preview. Touch it and characters that follow the cursor follow your finger.</string>
+    <string name="preview_description">Scene preview. Drag a character to move it or throw it; characters that follow the cursor follow your finger.</string>
     <string name="engine_starting">Starting the engine…</string>
     <string name="engine_failed">The engine stopped: %1$s</string>
     <string name="engine_paused">Paused</string>
@@ -11,7 +11,120 @@
     <string name="action_resume">Resume</string>
     <string name="action_diagnostics">Diagnostics</string>
     <string name="action_close">Close</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_open">Open</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_remove">Remove from scene</string>
+    <string name="action_more">More options</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_add_character">Add a character</string>
+    <string name="action_to_front">Bring to front</string>
+    <string name="action_to_back">Send to back</string>
 
     <string name="diagnostics_title">Engine diagnostics</string>
     <string name="diagnostics_unavailable">The engine has no diagnostics to show.</string>
+
+    <string name="home_unsaved_scene">Scene not saved under a name</string>
+    <plurals name="home_characters">
+        <item quantity="one">%d character</item>
+        <item quantity="other">%d characters</item>
+    </plurals>
+    <string name="home_edit_scene">Edit scene</string>
+
+    <string name="editor_title">Edit scene</string>
+    <string name="editor_hint">Tap a character in the scene or in the list above to change it. Drag it to move it.</string>
+    <string name="editor_empty">The scene is empty. Add a character with the + button.</string>
+
+    <string name="inspector_name">Name</string>
+    <string name="inspector_scale">Size</string>
+    <string name="inspector_opacity">Opacity</string>
+    <string name="inspector_speed">Animation speed</string>
+    <plurals name="inspector_fps">
+        <item quantity="one">%d frame/s</item>
+        <item quantity="other">%d frames/s</item>
+    </plurals>
+    <string name="inspector_position">Move</string>
+    <string name="inspector_visible">Visible</string>
+    <string name="inspector_playing">Animated</string>
+    <string name="inspector_physics">Gravity</string>
+    <string name="inspector_behavior">Behavior</string>
+    <string name="inspector_behavior_other">%1$s — kept as it is; change it in the desktop app.</string>
+    <string name="inspector_move_speed">Movement speed</string>
+    <string name="inspector_layer">Layer</string>
+
+    <string name="behavior_idle">Still</string>
+    <string name="behavior_walk">Walk</string>
+    <string name="behavior_follow">Follow</string>
+    <string name="behavior_bounce">Bounce</string>
+
+    <string name="scenes_title">Scenes</string>
+    <string name="scenes_empty">No saved scenes yet. Save the scene on screen to come back to it later.</string>
+    <string name="scenes_save_current">Save scene as</string>
+    <string name="scenes_name">Scene name</string>
+    <string name="scenes_active">On screen</string>
+    <string name="scenes_actions_for">Actions for %1$s</string>
+    <string name="scenes_delete_title">Delete %1$s?</string>
+    <string name="scenes_delete_text">The saved scene goes. The scene on screen stays as it is.</string>
+    <string name="scenes_import">Import a scene file</string>
+    <string name="scenes_export_current">Export the scene on screen</string>
+    <string name="scenes_default_name">My scene</string>
+    <string name="scenes_exported">Scene exported.</string>
+    <string name="scenes_imported">Imported as %1$s.</string>
+    <string name="scenes_imported_characters">The characters joined the scene.</string>
+
+    <string name="library_title">Library</string>
+    <string name="library_import">Import</string>
+    <string name="library_search">Search</string>
+    <string name="library_empty">Nothing in the library yet.</string>
+    <string name="library_built_in">Built in</string>
+    <string name="library_in_use">In a scene</string>
+    <string name="library_imported_label">Imported</string>
+    <string name="library_added">%1$s added to the scene.</string>
+    <string name="library_imported">%1$s imported.</string>
+    <string name="library_delete_title">Delete %1$s?</string>
+    <string name="library_delete_text">The file is removed from the app. No scene shows it.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_system">Follow the system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_hint">Choose the app\'s language in the system settings.</string>
+    <string name="settings_scene">Scene</string>
+    <string name="settings_playback">Animations play</string>
+    <string name="settings_reduced_motion">Reduce motion</string>
+    <string name="settings_little_effects">Little effects (hearts, sparkles)</string>
+    <string name="settings_greet">Characters greet each other</string>
+    <string name="settings_bump">Characters bump into each other</string>
+    <string name="settings_frame_rate">Frame rate</string>
+    <string name="frame_rate_smooth">Smooth (about 60 a second)</string>
+    <string name="frame_rate_light">Light (about 30 a second)</string>
+    <string name="frame_rate_light_on_battery">Light while battery saver is on</string>
+    <string name="settings_data">Data</string>
+    <string name="settings_backup">Back up</string>
+    <string name="settings_backup_hint">The settings, the scene on screen and every saved scene, with their pictures, in one file.</string>
+    <string name="settings_restore">Restore</string>
+    <string name="settings_restore_hint">From an .animabackup file. The scenes are added; the settings replace these.</string>
+    <string name="settings_clear_cache">Clear cache</string>
+    <string name="settings_cache_size">%.1f MB of thumbnails and decoded frames</string>
+    <string name="settings_cache_cleared">Cache cleared.</string>
+    <plurals name="settings_backed_up">
+        <item quantity="one">Backed up, with %d saved scene.</item>
+        <item quantity="other">Backed up, with %d saved scenes.</item>
+    </plurals>
+    <plurals name="settings_restored">
+        <item quantity="one">Restored, with %d scene.</item>
+        <item quantity="other">Restored, with %d scenes.</item>
+    </plurals>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+
+    <string name="error_file">The file could not be read or written: %1$s</string>
+    <string name="error_file_too_big">The file is larger than %1$d MB.</string>
 </resources>

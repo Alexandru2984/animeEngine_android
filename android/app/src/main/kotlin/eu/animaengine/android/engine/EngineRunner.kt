@@ -11,8 +11,12 @@ import android.view.Surface
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** What a runtime's engine is doing, for the UI to show. */
 sealed interface EngineStatus {
@@ -42,8 +46,11 @@ class EngineRunner(context: Context, name: String) {
     private var handle = 0L
     private var choreographer: Choreographer? = null
     private var attached = false
+    /** The surface drawn on: only its own callbacks may resize or detach it. */
+    private var surface: Surface? = null
     private var visible = true
     private var paused = false
+    private var editing = false
     private var frameScheduled = false
     private var lastFrameNanos = 0L
     private var frameIntervalNanos = intervalFor(DEFAULT_FRAME_RATE)
@@ -72,6 +79,7 @@ class EngineRunner(context: Context, name: String) {
         if (handle == 0L) return@post
         try {
             NativeEngine.attachSurface(handle, surface, width, height, density)
+            this.surface = surface
             attached = true
             publish()
             scheduleFrame()
@@ -81,19 +89,23 @@ class EngineRunner(context: Context, name: String) {
         }
     }
 
-    fun resize(width: Int, height: Int) = handler.post {
-        if (handle != 0L && attached) call { NativeEngine.resize(handle, width, height) }
+    fun resize(surface: Surface, width: Int, height: Int) = handler.post {
+        if (handle != 0L && attached && surface == this.surface) {
+            call { NativeEngine.resize(handle, width, height) }
+        }
     }
 
     /**
-     * Stop drawing on the surface, and return only once the engine has let
+     * Stop drawing on [surface], and return only once the engine has let
      * go of it: a surface must not be touched after its destruction
-     * callback returns.
+     * callback returns. Another screen's surface, attached since, stays.
      */
-    fun detachSurfaceBlocking() = runAndWait {
+    fun detachSurfaceBlocking(surface: Surface) = runAndWait {
+        if (surface != this.surface) return@runAndWait
         if (handle != 0L && attached) {
             call { NativeEngine.detachSurface(handle) }
         }
+        this.surface = null
         attached = false
         publish()
     }
@@ -108,6 +120,46 @@ class EngineRunner(context: Context, name: String) {
     fun setPaused(paused: Boolean) = handler.post {
         this.paused = paused
         applyRunning()
+    }
+
+    /**
+     * Lay the scene out on a [width]×[height] stage, in dp — the phone's
+     * screen — and show it scaled on whatever surface it gets: a preview
+     * then shows the scene as the screen will, and never moves anyone.
+     */
+    fun setStage(width: Float, height: Float) = handler.post {
+        if (handle != 0L) call { NativeEngine.setStage(handle, width, height) }
+    }
+
+    /** The editor is open: it draws, paused or not, and marks the selection. */
+    fun setEditing(editing: Boolean) = handler.post {
+        this.editing = editing
+        applyRunning()
+    }
+
+    /**
+     * Ask the engine [request] (`crates/anima-android/src/commands.rs`) and
+     * get its answer. A refusal — a bad name, a file the engine does not
+     * take — comes back as an [EngineException], and leaves the runtime
+     * running.
+     */
+    suspend fun request(request: JSONObject): JSONObject = suspendCancellableCoroutine { cont ->
+        val posted = handler.post {
+            if (handle == 0L) {
+                cont.resumeWithException(EngineException("The engine is not running"))
+                return@post
+            }
+            // Touches first: a request after a tap sees what the tap did.
+            drainPointers()
+            try {
+                val answer = JSONObject(NativeEngine.call(handle, request.toString()))
+                scheduleFrame()
+                cont.resume(answer)
+            } catch (e: EngineException) {
+                cont.resumeWithException(e)
+            }
+        }
+        if (!posted) cont.resumeWithException(EngineException("The engine has stopped"))
     }
 
     fun setFrameRate(framesPerSecond: Int) = handler.post {
@@ -148,20 +200,20 @@ class EngineRunner(context: Context, name: String) {
 
     private fun applyRunning() {
         if (handle == 0L) return
-        val running = visible && !paused
+        val running = visible && (!paused || editing)
         call { NativeEngine.setRunning(handle, running) }
         publish()
         if (running) scheduleFrame()
     }
 
     private fun scheduleFrame() {
-        if (frameScheduled || !attached || !visible || paused || handle == 0L) return
+        if (frameScheduled || !attached || !visible || (paused && !editing) || handle == 0L) return
         frameScheduled = true
         choreographer?.postFrameCallback(frameCallback)
     }
 
     private fun onFrame(nowNanos: Long) {
-        if (!attached || !visible || paused || handle == 0L) return
+        if (!attached || !visible || (paused && !editing) || handle == 0L) return
         if (nowNanos - lastFrameNanos >= frameIntervalNanos - FRAME_SLACK_NANOS) {
             lastFrameNanos = nowNanos
             drainPointers()
@@ -190,7 +242,7 @@ class EngineRunner(context: Context, name: String) {
 
     private fun publish() {
         if (_status.value !is EngineStatus.Failed) {
-            _status.value = EngineStatus.Ready(running = attached && visible && !paused)
+            _status.value = EngineStatus.Ready(running = attached && visible && (!paused || editing))
         }
     }
 

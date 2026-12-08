@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="preview_description">Previzualizarea scenei. Atinge-o și personajele care urmăresc cursorul îți vor urmări degetul.</string>
+    <string name="preview_description">Previzualizarea scenei. Trage un personaj ca să-l muți sau să-l arunci; personajele care urmăresc cursorul îți urmăresc degetul.</string>
     <string name="engine_starting">Se pornește motorul…</string>
     <string name="engine_failed">Motorul s-a oprit: %1$s</string>
     <string name="engine_paused">În pauză</string>
@@ -9,7 +9,124 @@
     <string name="action_resume">Continuă</string>
     <string name="action_diagnostics">Diagnosticare</string>
     <string name="action_close">Închide</string>
+    <string name="action_back">Înapoi</string>
+    <string name="action_cancel">Anulează</string>
+    <string name="action_save">Salvează</string>
+    <string name="action_open">Deschide</string>
+    <string name="action_rename">Redenumește</string>
+    <string name="action_duplicate">Duplică</string>
+    <string name="action_delete">Șterge</string>
+    <string name="action_remove">Scoate din scenă</string>
+    <string name="action_more">Mai multe opțiuni</string>
+    <string name="action_undo">Anulează ultima modificare</string>
+    <string name="action_redo">Refă</string>
+    <string name="action_add_character">Adaugă un personaj</string>
+    <string name="action_to_front">Adu în față</string>
+    <string name="action_to_back">Trimite în spate</string>
 
     <string name="diagnostics_title">Diagnosticarea motorului</string>
     <string name="diagnostics_unavailable">Motorul nu are informații de diagnosticare de afișat.</string>
+
+    <string name="home_unsaved_scene">Scenă nesalvată sub un nume</string>
+    <plurals name="home_characters">
+        <item quantity="one">%d personaj</item>
+        <item quantity="few">%d personaje</item>
+        <item quantity="other">%d de personaje</item>
+    </plurals>
+    <string name="home_edit_scene">Editează scena</string>
+
+    <string name="editor_title">Editează scena</string>
+    <string name="editor_hint">Atinge un personaj din scenă sau din lista de mai sus ca să-l modifici. Trage-l ca să-l muți.</string>
+    <string name="editor_empty">Scena e goală. Adaugă un personaj cu butonul +.</string>
+
+    <string name="inspector_name">Nume</string>
+    <string name="inspector_scale">Mărime</string>
+    <string name="inspector_opacity">Opacitate</string>
+    <string name="inspector_speed">Viteza animației</string>
+    <plurals name="inspector_fps">
+        <item quantity="one">%d cadru/s</item>
+        <item quantity="few">%d cadre/s</item>
+        <item quantity="other">%d de cadre/s</item>
+    </plurals>
+    <string name="inspector_position">Mută</string>
+    <string name="inspector_visible">Vizibil</string>
+    <string name="inspector_playing">Animat</string>
+    <string name="inspector_physics">Gravitație</string>
+    <string name="inspector_behavior">Comportament</string>
+    <string name="inspector_behavior_other">%1$s — rămâne cum este; se schimbă din aplicația desktop.</string>
+    <string name="inspector_move_speed">Viteza de deplasare</string>
+    <string name="inspector_layer">Strat</string>
+
+    <string name="behavior_idle">Pe loc</string>
+    <string name="behavior_walk">Plimbare</string>
+    <string name="behavior_follow">Urmărire</string>
+    <string name="behavior_bounce">Țopăit</string>
+
+    <string name="scenes_title">Scene</string>
+    <string name="scenes_empty">Încă nu ai scene salvate. Salvează scena de pe ecran ca să revii la ea mai târziu.</string>
+    <string name="scenes_save_current">Salvează scena ca</string>
+    <string name="scenes_name">Numele scenei</string>
+    <string name="scenes_active">Pe ecran</string>
+    <string name="scenes_actions_for">Acțiuni pentru %1$s</string>
+    <string name="scenes_delete_title">Ștergi %1$s?</string>
+    <string name="scenes_delete_text">Scena salvată dispare. Scena de pe ecran rămâne neschimbată.</string>
+    <string name="scenes_import">Importă un fișier de scenă</string>
+    <string name="scenes_export_current">Exportă scena de pe ecran</string>
+    <string name="scenes_default_name">Scena mea</string>
+    <string name="scenes_exported">Scena a fost exportată.</string>
+    <string name="scenes_imported">Importată ca %1$s.</string>
+    <string name="scenes_imported_characters">Personajele s-au alăturat scenei.</string>
+
+    <string name="library_title">Bibliotecă</string>
+    <string name="library_import">Importă</string>
+    <string name="library_search">Caută</string>
+    <string name="library_empty">Încă nu e nimic în bibliotecă.</string>
+    <string name="library_built_in">Inclus</string>
+    <string name="library_in_use">Într-o scenă</string>
+    <string name="library_imported_label">Importat</string>
+    <string name="library_added">%1$s a fost adăugat în scenă.</string>
+    <string name="library_imported">%1$s a fost importat.</string>
+    <string name="library_delete_title">Ștergi %1$s?</string>
+    <string name="library_delete_text">Fișierul este eliminat din aplicație. Nicio scenă nu îl folosește.</string>
+
+    <string name="settings_title">Setări</string>
+    <string name="settings_appearance">Aspect</string>
+    <string name="theme_system">Ca sistemul</string>
+    <string name="theme_light">Luminos</string>
+    <string name="theme_dark">Întunecat</string>
+    <string name="settings_language">Limbă</string>
+    <string name="settings_language_hint">Alege limba aplicației din setările sistemului.</string>
+    <string name="settings_scene">Scenă</string>
+    <string name="settings_playback">Animațiile rulează</string>
+    <string name="settings_reduced_motion">Reduce mișcarea</string>
+    <string name="settings_little_effects">Efecte mici (inimioare, scântei)</string>
+    <string name="settings_greet">Personajele se salută</string>
+    <string name="settings_bump">Personajele se ciocnesc</string>
+    <string name="settings_frame_rate">Rata de cadre</string>
+    <string name="frame_rate_smooth">Fluidă (aproximativ 60 pe secundă)</string>
+    <string name="frame_rate_light">Ușoară (aproximativ 30 pe secundă)</string>
+    <string name="frame_rate_light_on_battery">Ușoară când economisirea bateriei e pornită</string>
+    <string name="settings_data">Date</string>
+    <string name="settings_backup">Copie de rezervă</string>
+    <string name="settings_backup_hint">Setările, scena de pe ecran și toate scenele salvate, cu imaginile lor, într-un singur fișier.</string>
+    <string name="settings_restore">Restaurează</string>
+    <string name="settings_restore_hint">Dintr-un fișier .animabackup. Scenele sunt adăugate; setările le înlocuiesc pe acestea.</string>
+    <string name="settings_clear_cache">Golește memoria cache</string>
+    <string name="settings_cache_size">%.1f MB de miniaturi și cadre decodate</string>
+    <string name="settings_cache_cleared">Memoria cache a fost golită.</string>
+    <plurals name="settings_backed_up">
+        <item quantity="one">Copie de rezervă făcută, cu %d scenă salvată.</item>
+        <item quantity="few">Copie de rezervă făcută, cu %d scene salvate.</item>
+        <item quantity="other">Copie de rezervă făcută, cu %d de scene salvate.</item>
+    </plurals>
+    <plurals name="settings_restored">
+        <item quantity="one">Restaurare făcută, cu %d scenă.</item>
+        <item quantity="few">Restaurare făcută, cu %d scene.</item>
+        <item quantity="other">Restaurare făcută, cu %d de scene.</item>
+    </plurals>
+    <string name="settings_about">Despre</string>
+    <string name="settings_version">Versiunea %1$s</string>
+
+    <string name="error_file">Fișierul nu a putut fi citit sau scris: %1$s</string>
+    <string name="error_file_too_big">Fișierul are mai mult de %1$d MB.</string>
 </resources>
