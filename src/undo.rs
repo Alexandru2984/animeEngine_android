@@ -145,14 +145,16 @@ impl UndoHistory {
         *self = Self::default();
     }
 
-    #[cfg(test)]
+    /// Whether [`Self::undo`] has something to take back: a step, or the
+    /// gesture still open, which it records first.
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
+        !self.undo.is_empty() || self.before.is_some()
     }
 
-    #[cfg(test)]
+    /// Whether [`Self::redo`] has a step to bring back. Not while a
+    /// gesture is open: recorded, an edit clears what was undone.
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
+        self.before.is_none() && !self.redo.is_empty()
     }
 
     /// Close the open gesture now, recording it if it edited anything.

@@ -199,7 +199,7 @@ impl CharacterConfig {
     /// on load so a hand-edited or corrupt config can't push `NaN`/`inf`
     /// (or absurd magnitudes) into the transform math, physics, or the
     /// animation clock.
-    pub(crate) fn sanitize(&mut self) {
+    pub fn sanitize(&mut self) {
         self.scale = finite_clamp(self.scale, 0.1, 5.0, default_scale());
         self.opacity = finite_clamp(self.opacity, 0.0, 1.0, default_opacity());
         self.fps = finite_clamp(self.fps, 0.1, 240.0, default_fps());
