@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">animaEngine</string>
+
+    <string name="preview_description">Scene preview. Touch it and characters that follow the cursor follow your finger.</string>
+    <string name="engine_starting">Starting the engine…</string>
+    <string name="engine_failed">The engine stopped: %1$s</string>
+    <string name="engine_paused">Paused</string>
+
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_diagnostics">Diagnostics</string>
+    <string name="action_close">Close</string>
+
+    <string name="diagnostics_title">Engine diagnostics</string>
+    <string name="diagnostics_unavailable">The engine has no diagnostics to show.</string>
+</resources>

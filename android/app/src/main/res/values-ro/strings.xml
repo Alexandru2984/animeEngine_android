@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_description">Previzualizarea scenei. Atinge-o și personajele care urmăresc cursorul îți vor urmări degetul.</string>
+    <string name="engine_starting">Se pornește motorul…</string>
+    <string name="engine_failed">Motorul s-a oprit: %1$s</string>
+    <string name="engine_paused">În pauză</string>
+
+    <string name="action_pause">Pauză</string>
+    <string name="action_resume">Continuă</string>
+    <string name="action_diagnostics">Diagnosticare</string>
+    <string name="action_close">Închide</string>
+
+    <string name="diagnostics_title">Diagnosticarea motorului</string>
+    <string name="diagnostics_unavailable">Motorul nu are informații de diagnosticare de afișat.</string>
+</resources>

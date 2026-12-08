@@ -1,0 +1,107 @@
+package eu.animaengine.android.engine
+
+import android.content.Context
+import android.view.Surface
+import eu.animaengine.android.BuildConfig
+import java.io.File
+import java.util.Locale
+
+/** A failure the native engine reports: a bad handle, a renderer that cannot start, an internal error. */
+class EngineException(message: String) : RuntimeException(message)
+
+/**
+ * The JNI surface of `libanima_android` (crates/anima-android).
+ *
+ * Engines are named by handle. Each engine belongs to the thread that called
+ * [create] — its runtime's [EngineRunner] thread — and every other call for
+ * it must come from that thread; the native side refuses any other with an
+ * [EngineException], as it does a handle that was never created or is
+ * already destroyed.
+ */
+object NativeEngine {
+    @Volatile
+    private var ready = false
+
+    /**
+     * Load the native library and set the engine up for this process: the
+     * app's private directories, the language, the first run's demo
+     * characters. Safe to call from any thread, any number of times.
+     */
+    @Synchronized
+    fun ensureInitialized(context: Context) {
+        if (ready) return
+        try {
+            System.loadLibrary("anima_android")
+        } catch (e: UnsatisfiedLinkError) {
+            throw EngineException("The engine's native library could not be loaded: ${e.message}")
+        }
+        val dirs = EngineDirectories.of(context)
+        init(
+            dirs.config.path,
+            dirs.data.path,
+            dirs.cache.path,
+            engineLocale(Locale.getDefault()),
+            BuildConfig.DEBUG,
+        )
+        ready = true
+    }
+
+    /** The engine's language code for [locale]: its language, or `pt-BR`. */
+    fun engineLocale(locale: Locale): String =
+        if (locale.language == "pt" && locale.country == "BR") "pt-BR" else locale.language
+
+    @JvmStatic
+    private external fun init(
+        configDir: String,
+        dataDir: String,
+        cacheDir: String,
+        locale: String?,
+        verbose: Boolean,
+    )
+
+    /** A new engine with the saved scene, on the calling thread. Never 0. */
+    @JvmStatic
+    external fun create(): Long
+
+    /** Drop the engine; false when there was none (already destroyed). */
+    @JvmStatic
+    external fun destroy(handle: Long): Boolean
+
+    @JvmStatic
+    external fun attachSurface(handle: Long, surface: Surface, width: Int, height: Int, density: Float)
+
+    @JvmStatic
+    external fun detachSurface(handle: Long)
+
+    @JvmStatic
+    external fun resize(handle: Long, width: Int, height: Int)
+
+    @JvmStatic
+    external fun setRunning(handle: Long, running: Boolean)
+
+    /** Step and draw one frame; false when there is nothing to go on drawing. */
+    @JvmStatic
+    external fun frame(handle: Long): Boolean
+
+    /** A finger on the surface: a `MotionEvent` action and position in pixels. */
+    @JvmStatic
+    external fun pointer(handle: Long, action: Int, x: Float, y: Float)
+
+    /** `key=value` lines describing the engine and its renderer. */
+    @JvmStatic
+    external fun diagnostics(handle: Long): String
+}
+
+/** Where the engine keeps its files: all inside the app's private storage. */
+data class EngineDirectories(val config: File, val data: File, val cache: File) {
+    companion object {
+        fun of(context: Context): EngineDirectories {
+            val app = context.applicationContext
+            return EngineDirectories(
+                config = File(app.filesDir, "config"),
+                data = File(app.filesDir, "data"),
+                cache = File(app.cacheDir, "engine"),
+            )
+        }
+    }
+}

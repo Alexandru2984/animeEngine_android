@@ -1,0 +1,280 @@
+package eu.animaengine.android.engine
+
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Log
+import android.view.Choreographer
+import android.view.MotionEvent
+import android.view.Surface
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** What a runtime's engine is doing, for the UI to show. */
+sealed interface EngineStatus {
+    data object Starting : EngineStatus
+    data class Ready(val running: Boolean) : EngineStatus
+    data class Failed(val message: String) : EngineStatus
+}
+
+/**
+ * One engine instance and the thread it lives and draws on.
+ *
+ * Every native call for the engine happens on this thread, which the engine
+ * is bound to. Frames come from the thread's [Choreographer], at most
+ * [frameRate] a second, and only while a surface is attached and the
+ * runtime is visible and not paused: out of sight nothing ticks or draws.
+ * Methods may be called from any thread.
+ */
+class EngineRunner(context: Context, name: String) {
+    private val appContext = context.applicationContext
+    private val thread = HandlerThread("anima-$name").apply { start() }
+    private val handler = Handler(thread.looper)
+
+    private val _status = MutableStateFlow<EngineStatus>(EngineStatus.Starting)
+    val status: StateFlow<EngineStatus> = _status.asStateFlow()
+
+    // Owned by the engine thread.
+    private var handle = 0L
+    private var choreographer: Choreographer? = null
+    private var attached = false
+    private var visible = true
+    private var paused = false
+    private var frameScheduled = false
+    private var lastFrameNanos = 0L
+    private var frameIntervalNanos = intervalFor(DEFAULT_FRAME_RATE)
+    private val pointers = PointerQueue(MAX_QUEUED_POINTERS)
+
+    private val frameCallback = Choreographer.FrameCallback { now ->
+        frameScheduled = false
+        onFrame(now)
+    }
+
+    init {
+        handler.post {
+            try {
+                NativeEngine.ensureInitialized(appContext)
+                handle = NativeEngine.create()
+                choreographer = Choreographer.getInstance()
+                publish()
+            } catch (e: EngineException) {
+                fail(e)
+            }
+        }
+    }
+
+    /** Draw on [surface], [width]×[height] pixels at [density] pixels a dp. */
+    fun attachSurface(surface: Surface, width: Int, height: Int, density: Float) = handler.post {
+        if (handle == 0L) return@post
+        try {
+            NativeEngine.attachSurface(handle, surface, width, height, density)
+            attached = true
+            publish()
+            scheduleFrame()
+        } catch (e: EngineException) {
+            attached = false
+            fail(e)
+        }
+    }
+
+    fun resize(width: Int, height: Int) = handler.post {
+        if (handle != 0L && attached) call { NativeEngine.resize(handle, width, height) }
+    }
+
+    /**
+     * Stop drawing on the surface, and return only once the engine has let
+     * go of it: a surface must not be touched after its destruction
+     * callback returns.
+     */
+    fun detachSurfaceBlocking() = runAndWait {
+        if (handle != 0L && attached) {
+            call { NativeEngine.detachSurface(handle) }
+        }
+        attached = false
+        publish()
+    }
+
+    /** The runtime is in sight (or not): out of sight nothing ticks or draws. */
+    fun setVisible(visible: Boolean) = handler.post {
+        this.visible = visible
+        applyRunning()
+    }
+
+    /** The user's pause, independent of visibility. */
+    fun setPaused(paused: Boolean) = handler.post {
+        this.paused = paused
+        applyRunning()
+    }
+
+    fun setFrameRate(framesPerSecond: Int) = handler.post {
+        frameIntervalNanos = intervalFor(framesPerSecond)
+    }
+
+    /** A touch on the surface, in pixels; moves between frames are merged. */
+    fun pointer(event: MotionEvent) {
+        val action = event.actionMasked
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE &&
+            action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL
+        ) return
+        if (pointers.offer(PointerEvent(action, event.x, event.y))) {
+            handler.post { drainPointers() }
+        }
+    }
+
+    /** The engine's diagnostics, or null when it has none (failed, released). */
+    fun diagnostics(): String? {
+        var text: String? = null
+        runAndWait { if (handle != 0L) text = call { NativeEngine.diagnostics(handle) } }
+        return text
+    }
+
+    /** Destroy the engine and end its thread. The runner is unusable after. */
+    fun release() {
+        handler.post {
+            choreographer?.removeFrameCallback(frameCallback)
+            if (handle != 0L) {
+                call { NativeEngine.detachSurface(handle) }
+                NativeEngine.destroy(handle)
+                handle = 0L
+            }
+            attached = false
+        }
+        thread.quitSafely()
+    }
+
+    private fun applyRunning() {
+        if (handle == 0L) return
+        val running = visible && !paused
+        call { NativeEngine.setRunning(handle, running) }
+        publish()
+        if (running) scheduleFrame()
+    }
+
+    private fun scheduleFrame() {
+        if (frameScheduled || !attached || !visible || paused || handle == 0L) return
+        frameScheduled = true
+        choreographer?.postFrameCallback(frameCallback)
+    }
+
+    private fun onFrame(nowNanos: Long) {
+        if (!attached || !visible || paused || handle == 0L) return
+        if (nowNanos - lastFrameNanos >= frameIntervalNanos - FRAME_SLACK_NANOS) {
+            lastFrameNanos = nowNanos
+            drainPointers()
+            val going = try {
+                NativeEngine.frame(handle)
+            } catch (e: EngineException) {
+                attached = false
+                fail(e)
+                return
+            }
+            if (!going) return
+        }
+        scheduleFrame()
+    }
+
+    private fun drainPointers() {
+        if (handle == 0L) {
+            pointers.clear()
+            return
+        }
+        while (true) {
+            val p = pointers.poll() ?: break
+            call { NativeEngine.pointer(handle, p.action, p.x, p.y) }
+        }
+    }
+
+    private fun publish() {
+        if (_status.value !is EngineStatus.Failed) {
+            _status.value = EngineStatus.Ready(running = attached && visible && !paused)
+        }
+    }
+
+    private fun fail(e: EngineException) {
+        Log.w(TAG, "Engine failed: ${e.message}")
+        _status.value = EngineStatus.Failed(e.message ?: "unknown engine error")
+    }
+
+    private inline fun <T> call(block: () -> T): T? = try {
+        block()
+    } catch (e: EngineException) {
+        fail(e)
+        null
+    }
+
+    private fun runAndWait(block: () -> Unit) {
+        if (Looper.myLooper() == thread.looper) {
+            block()
+            return
+        }
+        val done = CountDownLatch(1)
+        val posted = handler.post {
+            try {
+                block()
+            } finally {
+                done.countDown()
+            }
+        }
+        if (posted && !done.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+            Log.w(TAG, "Engine thread did not answer within ${WAIT_SECONDS}s")
+        }
+    }
+
+    companion object {
+        private const val TAG = "animaEngine"
+        const val DEFAULT_FRAME_RATE = 30
+        private const val MAX_QUEUED_POINTERS = 32
+        private const val WAIT_SECONDS = 5L
+        /** A frame due within this much is drawn now rather than a whole vsync late. */
+        private const val FRAME_SLACK_NANOS = 2_000_000L
+
+        fun intervalFor(framesPerSecond: Int): Long =
+            1_000_000_000L / framesPerSecond.coerceIn(1, 120)
+    }
+}
+
+/** A touch for the engine: a masked `MotionEvent` action and its position. */
+data class PointerEvent(val action: Int, val x: Float, val y: Float)
+
+/**
+ * Touches waiting for the engine thread, bounded. A move replaces a move
+ * still waiting behind it; a full queue drops the newest move but never a
+ * finger going down or up, which displaces the oldest move instead.
+ */
+class PointerQueue(private val capacity: Int) {
+    private val events = ArrayDeque<PointerEvent>()
+
+    /** Queue [event]; true when the queue was empty (the consumer must be woken). */
+    @Synchronized
+    fun offer(event: PointerEvent): Boolean {
+        val wasEmpty = events.isEmpty()
+        val last = events.lastOrNull()
+        if (event.action == MotionEvent.ACTION_MOVE && last?.action == MotionEvent.ACTION_MOVE) {
+            events[events.lastIndex] = event
+            return false
+        }
+        if (events.size >= capacity) {
+            val oldestMove = events.indexOfFirst { it.action == MotionEvent.ACTION_MOVE }
+            when {
+                event.action == MotionEvent.ACTION_MOVE -> return false
+                oldestMove >= 0 -> events.removeAt(oldestMove)
+                else -> events.removeFirst()
+            }
+        }
+        events.addLast(event)
+        return wasEmpty
+    }
+
+    @Synchronized
+    fun poll(): PointerEvent? = events.removeFirstOrNull()
+
+    @Synchronized
+    fun clear() = events.clear()
+
+    @Synchronized
+    fun size(): Int = events.size
+}

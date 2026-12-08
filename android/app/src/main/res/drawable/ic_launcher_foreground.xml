@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The ghost of data/anima-engine.svg, waving, with its sparkles: the SVG's
+  256-unit drawing scaled into the adaptive icon's 72dp safe zone.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.28125"
+        android:scaleY="0.28125"
+        android:translateX="18"
+        android:translateY="18">
+        <!-- Its shadow on the ground -->
+        <path
+            android:fillColor="#521C1240"
+            android:pathData="M74,210a54,9 0,1 0,108 0a54,9 0,1 0,-108 0z" />
+        <!-- Arms, waving: outline, then fill -->
+        <path
+            android:pathData="M70,150L42,128M186,150L214,132"
+            android:strokeColor="#FF2B2266"
+            android:strokeLineCap="round"
+            android:strokeWidth="27" />
+        <path
+            android:pathData="M70,150L42,128M186,150L214,132"
+            android:strokeColor="#FFE6E8FF"
+            android:strokeLineCap="round"
+            android:strokeWidth="18" />
+        <!-- The ghost: a round head, a sheet with a scalloped hem -->
+        <path
+            android:pathData="M62,118A66,66 0,0 1,194 118L194,182C188,202 170,202 161,186C153,202 136,202 128,186C120,202 103,202 95,186C86,202 68,202 62,182Z"
+            android:strokeColor="#FF2B2266"
+            android:strokeLineJoin="round"
+            android:strokeWidth="7">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="109.5"
+                    android:centerY="94"
+                    android:gradientRadius="120">
+                    <item android:color="#FFFFFFFF" android:offset="0" />
+                    <item android:color="#FFEEF0FF" android:offset="0.55" />
+                    <item android:color="#FFB7BCE6" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Gloss -->
+        <group
+            android:pivotX="96"
+            android:pivotY="82"
+            android:rotation="-32">
+            <path
+                android:fillColor="#BFFFFFFF"
+                android:pathData="M80,82a16,8 0,1 0,32 0a16,8 0,1 0,-32 0z" />
+        </group>
+        <!-- Eyes, with catch lights -->
+        <path
+            android:fillColor="#FF28224E"
+            android:pathData="M96.5,124a9.5,11.5 0,1 0,19 0a9.5,11.5 0,1 0,-19 0zM140.5,124a9.5,11.5 0,1 0,19 0a9.5,11.5 0,1 0,-19 0z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M98.7,119a3.8,3.8 0,1 0,7.6 0a3.8,3.8 0,1 0,-7.6 0zM142.7,119a3.8,3.8 0,1 0,7.6 0a3.8,3.8 0,1 0,-7.6 0z" />
+        <path
+            android:fillColor="#CCFFFFFF"
+            android:pathData="M107.3,129a1.7,1.7 0,1 0,3.4 0a1.7,1.7 0,1 0,-3.4 0zM151.3,129a1.7,1.7 0,1 0,3.4 0a1.7,1.7 0,1 0,-3.4 0z" />
+        <!-- A little "o" of a mouth, and cheeks -->
+        <path
+            android:fillColor="#FF3A2A5E"
+            android:pathData="M122.5,146a5.5,6.5 0,1 0,11 0a5.5,6.5 0,1 0,-11 0z" />
+        <path
+            android:fillColor="#80FF7AA0"
+            android:pathData="M75,142a11,6.5 0,1 0,22 0a11,6.5 0,1 0,-22 0zM159,142a11,6.5 0,1 0,22 0a11,6.5 0,1 0,-22 0z" />
+        <!-- Sparkles -->
+        <path
+            android:fillColor="#F2FFFFFF"
+            android:pathData="M206,40L210,54L224,58L210,62L206,76L202,62L188,58L202,54Z" />
+        <path
+            android:fillColor="#CCFFFFFF"
+            android:pathData="M228,84L230,91L237,93L230,95L228,102L226,95L219,93L226,91Z" />
+    </group>
+</vector>
