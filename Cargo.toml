@@ -71,7 +71,9 @@ assets = [
 # a member that builds the engine without `desktop`. `fuzz/` has its own
 # lockfile and is built by cargo-fuzz on its own.
 [workspace]
-members = [".", "crates/anima-android"]
+# The root package is a member as the workspace root; "." would also
+# claim fuzz/, which keeps a lockfile of its own.
+members = ["crates/anima-android"]
 exclude = ["fuzz"]
 
 [features]
