@@ -1,0 +1,118 @@
+[package]
+name = "anima-engine-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# For `rhai_script`'s `rhai::Scope`: the app's own, as the app pins it.
+rhai = { version = "1.26.0", features = ["no_closure"] }
+
+[dependencies.anima_engine]
+path = ".."
+
+[[bin]]
+name = "keychord_parse"
+path = "fuzz_targets/keychord_parse.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "uri_list_parse"
+path = "fuzz_targets/uri_list_parse.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "asset_type_detect"
+path = "fuzz_targets/asset_type_detect.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "cache_deserialize"
+path = "fuzz_targets/cache_deserialize.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "avcc_nalu_walk"
+path = "fuzz_targets/avcc_nalu_walk.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "shimeji_xml"
+path = "fuzz_targets/shimeji_xml.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "scene_file_read"
+path = "fuzz_targets/scene_file_read.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "thumbnail_decode"
+path = "fuzz_targets/thumbnail_decode.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "small_parsers"
+path = "fuzz_targets/small_parsers.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "config_round_trip"
+path = "fuzz_targets/config_round_trip.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "scene_save_over"
+path = "fuzz_targets/scene_save_over.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "content_sniff"
+path = "fuzz_targets/content_sniff.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "folder_drop"
+path = "fuzz_targets/folder_drop.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "video_decode"
+path = "fuzz_targets/video_decode.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "rhai_script"
+path = "fuzz_targets/rhai_script.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "audio_decode"
+path = "fuzz_targets/audio_decode.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "scene_import"
+path = "fuzz_targets/scene_import.rs"
+test = false
+doc = false

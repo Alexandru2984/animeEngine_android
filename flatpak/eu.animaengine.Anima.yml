@@ -1,0 +1,92 @@
+# Flatpak manifest for animaEngine.
+#
+# Local build:
+#   make flatpak             # uses the flatpak-builder one-liner in
+#                            # scripts/build-flatpak.sh
+#
+# Flathub submission: not this file, which lets cargo use the network
+# while building. See eu.animaengine.Anima.flathub.yml (offline, from
+# cargo-sources.json) and FLATHUB.md.
+
+app-id: eu.animaengine.Anima
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: anima-engine
+
+# What the sandbox sees from the host. Keep this list minimal —
+# every entry is an attack surface from the user's POV.
+finish-args:
+  # X11 only. The app's default path draws through X11 (XWayland on a
+  # Wayland session) for XShape click-through and always-on-top; its
+  # native Wayland backend is an opt-in for wlroots compositors. The
+  # previous `x11` + `wayland` + `fallback-x11` meant no X11 at all on a
+  # Wayland session — fallback-x11 withdraws X11 whenever a Wayland
+  # socket exists — and the app could not start on GNOME or KDE.
+  - --share=ipc
+  - --socket=x11
+  # GPU for wgpu (Vulkan / OpenGL).
+  - --device=dri
+  # Sound for behavior scripts' play(): ALSA inside the runtime plays
+  # through this socket. It is also the socket a recorder would use —
+  # Flatpak has no playback-only permission — so the guarantee here is
+  # the native one: no capture code is linked (docs/threat-model.md).
+  - --socket=pulseaudio
+  # System tray via StatusNotifierItem — host KDE / GNOME need to
+  # see our DBus name.
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop notifications (`notify_reminders`) go through the
+  # Notification portal inside the sandbox: no grant.
+  # The single-instance name is the app id, which Flatpak lets an app own
+  # without a grant (and Flathub's linter refuses one).
+  # Pausing when away (1.5): GNOME's idle time, read-only — the X
+  # server's own counter under XWayland misses input to native apps —
+  # and whether the machine runs on battery, from UPower.
+  - --talk-name=org.gnome.Mutter.IdleMonitor
+  - --system-talk-name=org.freedesktop.UPower
+  # Read-only access to the two usual sources of a dropped file. The
+  # app's own config, cache and asset library need no grant: inside the
+  # sandbox they live in ~/.var/app/eu.animaengine.Anima/, which the
+  # app always owns. Nothing else in home is reachable, so a decoder
+  # exploit cannot read ~/.ssh, ~/.gnupg or browser profiles.
+  - --filesystem=xdg-pictures:ro
+  - --filesystem=xdg-download:ro
+
+modules:
+  - name: anima-engine
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        # Keep cargo's downloads inside the build dir so reruns are
+        # cheap. On Flathub this will be replaced by cargo-sources.json.
+        CARGO_HOME: /run/build/anima-engine/cargo
+        CARGO_TARGET_DIR: /run/build/anima-engine/target
+    build-commands:
+      - cargo build --release --locked
+      - install -Dm0755 target/release/anima_engine
+            /app/bin/anima-engine
+      - install -Dm0644 data/eu.animaengine.Anima.desktop
+            /app/share/applications/eu.animaengine.Anima.desktop
+      - install -Dm0644 data/anima-engine.svg
+            /app/share/icons/hicolor/scalable/apps/eu.animaengine.Anima.svg
+      - install -Dm0644 data/eu.animaengine.Anima.metainfo.xml
+            /app/share/metainfo/eu.animaengine.Anima.metainfo.xml
+      # Its licence, and those of every crate built in.
+      - install -Dm0644 LICENSE /app/share/licenses/eu.animaengine.Anima/LICENSE
+      - install -Dm0644 data/THIRD-PARTY-LICENSES.txt
+            /app/share/licenses/eu.animaengine.Anima/THIRD-PARTY-LICENSES.txt
+      # The .desktop file ships with Icon=anima-engine for the .deb /
+      # AppImage paths. Rewrite it inline so it matches the Flatpak
+      # app-id naming on the install side.
+      - sed -i 's/^Icon=.*/Icon=eu.animaengine.Anima/'
+            /app/share/applications/eu.animaengine.Anima.desktop
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+          - build
+          - .git

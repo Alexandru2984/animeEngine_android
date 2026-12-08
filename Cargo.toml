@@ -1,0 +1,268 @@
+[package]
+name = "anima_engine"
+version = "1.6.0"
+edition = "2021"
+# Strictest declared requirement in Cargo.lock (image 0.25.10),
+# verified with `cargo +1.88 check --locked --all-targets`; CI gates
+# on it (msrv job). Bump deliberately, not by accident.
+rust-version = "1.88"
+description = "Linux-first animated desktop overlay engine — render multiple animated characters over your desktop"
+license = "MIT"
+resolver = "2"
+homepage = "https://animaengine.eu"
+repository = "https://github.com/Alexandru2984/animaEngine"
+readme = "README.md"
+
+# ── cargo-deb (used by `make deb` in 8.3) ────────────────────────────
+# The release binary is renamed to `anima-engine` in /usr/bin and the
+# .desktop / icon / metainfo files land at the freedesktop XDG paths.
+[package.metadata.deb]
+maintainer = "animaEngine <984.alexmihai@proton.me>"
+# Written by scripts/build-deb.sh for the version being built: a .deb
+# that is not Debian's own carries a changelog.Debian (lintian).
+changelog = "target/debian-changelog"
+copyright = "2026, animaEngine contributors"
+license-file = ["LICENSE", "0"]
+extended-description = """\
+Render multiple animated characters or sprites on top of your desktop
+using transparent, always-on-top windows with GPU acceleration. Written
+in Rust on wgpu + winit — no Electron, no Chromium, minimal RAM use.
+Click-through by default; drag-and-drop PNG / GIF / WebP / JPEG / MP4
+to add new characters; tray icon and global hotkeys included."""
+section = "graphics"
+priority = "optional"
+# `$auto` reads NEEDED tags from the ELF; libxkbcommon-x11 is opened via
+# dlopen by accesskit_unix at runtime, so it isn't in NEEDED and we list
+# it explicitly. libgl1 + libvulkan1 cover the GPU side.
+depends = "$auto, libgl1, libvulkan1, libxkbcommon-x11-0"
+assets = [
+    ["target/release/anima_engine", "usr/bin/anima-engine", "755"],
+    # .desktop filename MUST match the AppStream <id> in the metainfo
+    # file (eu.animaengine.Anima). GNOME Shell 47+ on Ubuntu uses the
+    # match as a key for icon resolution in the launcher / dock — a
+    # mismatch silently falls back to a no-icon placeholder even when
+    # theme lookup finds the PNG. (Fixed in 0.3.2.)
+    ["data/eu.animaengine.Anima.desktop", "usr/share/applications/", "644"],
+    # SVG for scalable rendering + pre-rasterized PNGs at the seven
+    # discrete sizes every freedesktop-spec icon resolver looks up
+    # (Yaru / Adwaita / Breeze / Papirus all walk hicolor/<N>x<N>/
+    # before falling back to scalable/). The PNGs are produced by
+    # scripts/render-icons.sh on each `make deb`; if you build the
+    # .deb manually with cargo-deb, run that script first.
+    ["data/anima-engine.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["build/icons/16/anima-engine.png", "usr/share/icons/hicolor/16x16/apps/", "644"],
+    ["build/icons/24/anima-engine.png", "usr/share/icons/hicolor/24x24/apps/", "644"],
+    ["build/icons/32/anima-engine.png", "usr/share/icons/hicolor/32x32/apps/", "644"],
+    ["build/icons/48/anima-engine.png", "usr/share/icons/hicolor/48x48/apps/", "644"],
+    ["build/icons/64/anima-engine.png", "usr/share/icons/hicolor/64x64/apps/", "644"],
+    ["build/icons/128/anima-engine.png", "usr/share/icons/hicolor/128x128/apps/", "644"],
+    ["build/icons/256/anima-engine.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["data/eu.animaengine.Anima.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["README.md", "usr/share/doc/anima-engine/", "644"],
+    # The manual page (cargo-deb compresses it), and the lintian checks
+    # that are wrong for this package, each with its reason.
+    ["data/anima-engine.1", "usr/share/man/man1/", "644"],
+    ["data/anima-engine.lintian-overrides", "usr/share/lintian/overrides/anima-engine", "644"],
+    # The licences of every crate built in (scripts/third-party-licenses.py).
+    ["data/THIRD-PARTY-LICENSES.txt", "usr/share/doc/anima-engine/", "644"],
+]
+
+[features]
+default = ["video", "audio"]
+# H.264 / MP4 video support via the `openh264` C decoder. On by default;
+# build with `--no-default-features` to drop the only in-process C
+# dependency — the largest native memory-safety attack surface. A build
+# without it recognises MP4 drops but reports that video wasn't compiled
+# in, instead of decoding them.
+video = ["dep:openh264", "dep:mp4"]
+# Sound playback for behavior scripts, via `rodio` -> `cpal` -> ALSA. On by
+# default, and droppable for the same reason `video` is: it is a native
+# system dependency (needs `libasound2-dev` to build), and the BSD / Windows
+# ports should not be blocked on it. Without it, a script's `play()` is a
+# silent no-op rather than a compile error.
+audio = ["dep:rodio"]
+
+[dependencies]
+# libc — only used for `getuid()` to scope fallback cache / data
+# tmpdirs by user id when XDG dirs aren't reachable. Already in the
+# tree as a transitive dep of nearly everything; promoted to a direct
+# dependency in 0.5.2 (M3 hardening).
+libc = "0.2"
+
+# Windowing
+winit = { version = "0.30", features = ["x11", "wayland"] }
+
+raw-window-handle = "0.6"
+
+# GPU rendering
+wgpu = "24"
+bytemuck = { version = "1", features = ["derive"] }
+
+# Immediate-mode UI (settings panel, context menus)
+egui = "0.31"
+egui-wgpu = "0.31"
+egui-winit = { version = "0.31", default-features = false, features = ["wayland", "x11", "accesskit"] }
+
+async-io = "2"
+# Stream combinators for zbus signal streams (portal Activated /
+# Deactivated). Already transitive via async-io / accesskit; promoted
+# to a direct dependency for the GlobalShortcuts portal client.
+futures-lite = "2"
+
+# NOTE: x11rb, ksni, zbus, wayland-client and smithay-client-toolkit are
+# Linux/BSD-only and now live in the `[target.'cfg(unix)'.dependencies]`
+# section below (cross-platform port, C2).
+
+# Image loading
+image = { version = "0.25", default-features = false, features = ["png", "gif", "webp", "jpeg"] }
+
+# Parallel iteration (PNG sequence decoding)
+rayon = "1"
+
+# Video — pure Rust MP4 demuxing + H.264 decoder (audio is ignored).
+# `openh264` defaults to `source` feature which builds the C library
+# from source, so no system dependency is required.
+#
+# Patent note: building from source and redistributing the result is
+# not automatically covered by Cisco's MPEG-LA license for their own
+# precompiled binary (that's why browsers fetch Cisco's exact binary
+# at runtime instead of building it themselves). See
+# docs/threat-model.md's "Patent note" under the openh264 section
+# before packaging this for redistribution.
+mp4 = { version = "0.14", optional = true }
+openh264 = { version = "0.9", optional = true }
+
+# Shimeji pack import (U.3) — actions.xml parsing. quick-xml does
+# not implement DTD entity expansion at all, which kills the classic
+# XML-bomb class by construction; size/depth caps are enforced on top
+# in src/shimeji/. Default features = UTF-8 only (non-UTF-8 packs are
+# rejected with a clear reason, per docs/shimeji-import.md).
+quick-xml = "0.41"
+
+# Config
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+directories = "5"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# Error handling
+thiserror = "1"
+
+# Async for wgpu
+pollster = "0.4"
+egui-phosphor = "0.9"
+fluent = "0.17.0"
+unic-langid = "0.9.6"
+# `no_closure`: a capturing closure carries its captures as curried
+# arguments, which Rhai leaves out of its size limits (SEC-004).
+rhai = { version = "1.26.0", features = ["no_closure"] }
+# Default features are deliberately not used. rodio's defaults include
+# `recording`, which compiles in its microphone module — audio *capture*
+# in a desktop overlay that only ever plays sounds. That is unnecessary
+# attack surface for a project whose threat model leans on "no network, no
+# telemetry", so only playback and the decoders we accept are enabled.
+# `dither` is dropped too: it is output-quality polish that pulls `rand`
+# and `rand_distr` for nothing this uses.
+rodio = { version = "0.22.2", optional = true, default-features = false, features = [
+    "playback",
+    # Decoders. `mp4` is isomp4 + aac, which is what lets a script play the
+    # audio track of an MP4 the user already dropped in as a sprite.
+    "wav",
+    "vorbis",
+    "flac",
+    "mp3",
+    "mp4",
+] }
+
+# ── Linux/BSD overlay integration (cross-platform port, C2) ──────────
+# X11 (x11rb), native Wayland (wayland-client + smithay-client-toolkit),
+# the D-Bus tray (ksni) and the D-Bus single-instance handshake (zbus)
+# exist only on the unix desktop stack. Target-gated so a Windows build
+# drops them; the modules that use them (src/wayland/, src/window/x11_*,
+# tray, single_instance) get cfg-gated alongside during the Windows
+# backend work — which needs a Windows target for the compiler feedback
+# loop (no mingw/openh264 cross-compile on the Linux dev box). NOTE:
+# cfg(unix) also matches macOS, where X11/Wayland don't apply; macOS
+# (parked) will need a narrower any(linux, *bsd) gate or its own backend.
+[target.'cfg(unix)'.dependencies]
+# `xkb`: a held global shortcut fires once (`hotkeys::x11_grab`).
+x11rb = { version = "0.13", features = ["shape", "screensaver", "xkb"] }
+ksni = { version = "0.3", default-features = false, features = ["async-io"] }
+zbus = { version = "5", default-features = false, features = ["async-io"] }
+wayland-client = "0.31"
+# text-input-v3, for input methods on the native Wayland path. Already
+# in the tree through winit and sctk, with the `unstable` set enabled.
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
+# wlr-foreign-toplevel-management, to step aside while another window is
+# full screen (src/fullscreen.rs). Already in the tree through sctk's
+# layer shell, at this version.
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+smithay-client-toolkit = { version = "0.19", default-features = false, features = ["xkbcommon"] }
+# Already linked through winit, at the same version: used only to check,
+# before the X11 event loop starts, that libxkbcommon-x11 can be loaded —
+# winit panics when it cannot. See `run_winit_path` in src/main.rs.
+xkbcommon-dl = { version = "0.4", features = ["x11"] }
+# Screen readers: publishes egui's AccessKit tree on AT-SPI, on both
+# backends (src/a11y.rs). Already in the tree through egui-winit's
+# `accesskit` feature, at this version.
+accesskit_unix = "0.13"
+
+# ── Windows overlay integration (cross-platform port, C4) ────────────
+# Click-through (WS_EX_LAYERED | WS_EX_TRANSPARENT), the topmost
+# re-assert and the global cursor read — see src/window/win_overlay.rs —
+# plus the tray (Shell_NotifyIcon, src/win_tray.rs) and the single-
+# instance mutex (src/win_instance.rs). Pinned to the same major winit
+# 0.30 already links so the build carries one copy of the Win32 bindings,
+# and so `HWND` is the same `isize` on both sides of the raw-window-handle
+# boundary.
+[target.'cfg(windows)'.dependencies]
+# Global hotkeys on Windows (`RegisterHotKey`). On unix they are grabbed
+# on X11 by `hotkeys::x11_grab`, which waits where this crate polled.
+global-hotkey = "0.8"
+windows-sys = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Criterion owns `cargo bench`; the default libtest bench harnesses on
+# the lib/bin targets would otherwise swallow criterion CLI flags like
+# `--quick` and error out.
+[lib]
+bench = false
+
+[[bin]]
+name = "anima_engine"
+path = "src/main.rs"
+bench = false
+
+[dev-dependencies]
+# Benchmarks only (benches/engine.rs). Slim feature set: no plotters
+# HTML reports — text output + saved baselines are enough, and it
+# keeps the dev-dependency tree small.
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "engine"
+harness = false
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = true
+
+# cargo-fuzz builds with `--cfg fuzzing`; entry points only the fuzzer
+# needs are behind it (TEST-001), and the compiler is told it exists.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }

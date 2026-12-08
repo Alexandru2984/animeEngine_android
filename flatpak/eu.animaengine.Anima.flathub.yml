@@ -1,0 +1,91 @@
+# Flathub submission manifest for animaEngine.
+#
+# Differences from the local-dev manifest (eu.animaengine.Anima.yml):
+#   - builds from the released git tag, not the working tree;
+#   - every crate is pinned by hash in cargo-sources.json (Flathub
+#     forbids network access during build), regenerate with:
+#       scripts/cargo-sources.py
+#     after any change to Cargo.lock (CI fails while it is stale). Same
+#     output as flatpak-cargo-generator.py from
+#     https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo
+#
+# See FLATHUB.md for the submission checklist.
+
+app-id: eu.animaengine.Anima
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: anima-engine
+
+finish-args:
+  # X11 only. The app's default path draws through X11 (XWayland on a
+  # Wayland session) for XShape click-through and always-on-top; its
+  # native Wayland backend is an opt-in for wlroots compositors. The
+  # previous `x11` + `wayland` + `fallback-x11` meant no X11 at all on a
+  # Wayland session — fallback-x11 withdraws X11 whenever a Wayland
+  # socket exists — and the app could not start on GNOME or KDE.
+  - --share=ipc
+  - --socket=x11
+  # GPU for wgpu (Vulkan / OpenGL).
+  - --device=dri
+  # Sound for behavior scripts' play(): ALSA inside the runtime plays
+  # through this socket. It is also the socket a recorder would use —
+  # Flatpak has no playback-only permission — so the guarantee here is
+  # the native one: no capture code is linked (docs/threat-model.md).
+  - --socket=pulseaudio
+  # System tray via StatusNotifierItem.
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop notifications (`notify_reminders`) go through the
+  # Notification portal inside the sandbox: no grant.
+  # The single-instance name is the app id, which Flatpak lets an app own
+  # without a grant (and Flathub's linter refuses one).
+  # Pausing when away (1.5): GNOME's idle time, read-only — the X
+  # server's own counter under XWayland misses input to native apps —
+  # and whether the machine runs on battery, from UPower.
+  - --talk-name=org.gnome.Mutter.IdleMonitor
+  - --system-talk-name=org.freedesktop.UPower
+  # Read-only access to the two usual sources of a dropped file. The
+  # app's own config, cache and asset library need no grant: inside the
+  # sandbox they live in ~/.var/app/eu.animaengine.Anima/, which the
+  # app always owns. Nothing else in home is reachable, so a decoder
+  # exploit cannot read ~/.ssh, ~/.gnupg or browser profiles.
+  - --filesystem=xdg-pictures:ro
+  - --filesystem=xdg-download:ro
+
+modules:
+  - name: anima-engine
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/anima-engine/cargo
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml
+      - cargo --offline build --release --locked
+      - install -Dm0755 target/release/anima_engine
+            /app/bin/anima-engine
+      - install -Dm0644 data/eu.animaengine.Anima.desktop
+            /app/share/applications/eu.animaengine.Anima.desktop
+      - install -Dm0644 data/anima-engine.svg
+            /app/share/icons/hicolor/scalable/apps/eu.animaengine.Anima.svg
+      - install -Dm0644 data/eu.animaengine.Anima.metainfo.xml
+            /app/share/metainfo/eu.animaengine.Anima.metainfo.xml
+      # Its licence, and those of every crate built in — the latter from
+      # 1.5 on: bump the tag below with the release, as FLATHUB.md says.
+      - install -Dm0644 LICENSE /app/share/licenses/eu.animaengine.Anima/LICENSE
+      - install -Dm0644 data/THIRD-PARTY-LICENSES.txt
+            /app/share/licenses/eu.animaengine.Anima/THIRD-PARTY-LICENSES.txt
+      # The .desktop ships Icon=anima-engine for the .deb / AppImage
+      # paths; Flatpak export requires the icon name to equal the
+      # app-id.
+      - sed -i 's/^Icon=.*/Icon=eu.animaengine.Anima/'
+            /app/share/applications/eu.animaengine.Anima.desktop
+    sources:
+      - type: git
+        url: https://github.com/Alexandru2984/animaEngine.git
+        tag: v1.5.2
+        # The tag's commit: a tag moved since fails the build.
+        commit: 0a4fd73a5eed0db20807d16770d28e4e5e670175
+      - cargo-sources.json

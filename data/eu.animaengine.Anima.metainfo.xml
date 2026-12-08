@@ -1,0 +1,407 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>eu.animaengine.Anima</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>animaEngine</name>
+  <summary>Animated character overlay for your Linux desktop</summary>
+  <summary xml:lang="ro">Suprapunere cu personaje animate pentru desktop-ul tău Linux</summary>
+
+  <description>
+    <p>
+      animaEngine puts animated characters on top of your desktop. Drop in a
+      PNG, GIF, WebP or short MP4 and it becomes a mascot that walks around,
+      wanders, follows the cursor or runs a small script of your own. Clicks
+      pass straight through to the desktop, so the characters stay out of
+      the way until you open edit mode.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>Click-through by default — your desktop stays fully usable</li>
+      <li>Add characters by dropping PNG, GIF, WebP, JPEG or H.264 MP4 files on the screen, or by picking them in the file chooser</li>
+      <li>Behaviors: walk around, wander, follow the cursor or another character, play tag, bounce, or a sandboxed Rhai script</li>
+      <li>Characters you can tap, with lines of their own in speech bubbles; they greet each other, fade in and out, and keep their own hours</li>
+      <li>Reminders every so often or at a set time, a focus timer, bedtime and snooze — on screen, and as desktop notifications if you like</li>
+      <li>The characters step aside for full-screen apps and doze while you are away</li>
+      <li>Scripts can play sounds, panned to where the character is on screen</li>
+      <li>Edit mode with an inspector, a scene list, an asset library and six ready-made scenes; undo, several characters at once, groups and alignment</li>
+      <li>Named scenes with pictures and a schedule; share a scene or a character as one file, or back up everything</li>
+      <li>Dark, light and two high-contrast themes, and ten interface languages</li>
+      <li>Rebindable shortcuts that work on any keyboard layout, and a command palette that runs any of them</li>
+      <li>Works with screen readers such as Orca</li>
+      <li>Tray icon, global hotkeys, and a config file that reloads while the app runs</li>
+      <li>Runs on X11, and on Wayland through XWayland or natively on wlroots compositors</li>
+    </ul>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/Alexandru2984/animaEngine/v1.5.0/screenshots/overlay.png</image>
+      <caption>Characters on the desktop; clicks pass through to what is underneath</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/Alexandru2984/animaEngine/v1.5.0/screenshots/edit-mode.png</image>
+      <caption>Edit mode: select a character and adjust it in the Inspector</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/Alexandru2984/animaEngine/v1.5.0/screenshots/command-palette.png</image>
+      <caption>The command palette applies themes and scene presets from the keyboard</caption>
+    </screenshot>
+  </screenshots>
+
+  <launchable type="desktop-id">eu.animaengine.Anima.desktop</launchable>
+
+  <!-- The id before 1.5, of a domain the project never held. -->
+  <replaces>
+    <id>com.animaengine.Anima</id>
+  </replaces>
+
+  <provides>
+    <binary>anima-engine</binary>
+    <dbus type="session">eu.animaengine.Anima</dbus>
+  </provides>
+
+  <url type="homepage">https://animaengine.eu/</url>
+  <url type="bugtracker">https://github.com/Alexandru2984/animaEngine/issues</url>
+  <url type="vcs-browser">https://github.com/Alexandru2984/animaEngine</url>
+
+  <developer id="eu.animaengine">
+    <name>animaEngine contributors</name>
+  </developer>
+
+  <content_rating type="oars-1.1"/>
+
+  <categories>
+    <category>Graphics</category>
+    <category>Utility</category>
+  </categories>
+
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+
+  <recommends>
+    <display_length compare="ge">768</display_length>
+  </recommends>
+
+  <releases>
+    <release version="1.6.0" date="2026-11-30">
+      <description>
+        <p>Files from elsewhere can no longer crash the app, and many rough edges are gone.</p>
+        <ul>
+          <li>Crafted videos, sounds and pictures that froze the overlay, crashed it or asked for gigabytes of memory are refused.</li>
+          <li>Backups, and the copies of your settings kept aside, are readable by you alone; a restored backup or a Shimeji pack can no longer reach past the checks.</li>
+          <li>Native Wayland: scene switches are saved at once, clipboard keys work on non-Latin layouts, and a stuck clipboard reader can no longer freeze the overlay.</li>
+          <li>X11: the overlay follows a change of monitor mode, a changed global shortcut works at once, and copy and paste survive a very large copy.</li>
+          <li>Large characters load with far less memory, and timers keep their time when the clock changes.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.5.2" date="2026-11-11">
+      <description>
+        <p>Quit works again on sway and Hyprland, and the first-run tour fits a hidden ⚙ button.</p>
+        <ul>
+          <li>On native Wayland (sway, Hyprland), Quit in the tray, the Quit shortcut and SIGTERM end the app again; since 1.5.1 they made the overlay again instead.</li>
+          <li>With the ⚙ button hidden, the first step of the tour names the edit-mode shortcut, the tray, and starting the app again.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.5.1" date="2026-11-10">
+      <description>
+        <p>Animated PNGs, a way to hide the ⚙ button, and two fixes.</p>
+        <ul>
+          <li>An animated PNG (APNG) plays like a GIF, every frame for as long as it asks.</li>
+          <li>Appearance → Show the ⚙ button: hidden, its corner passes clicks; edit mode opens with its shortcut, from the tray, or by starting the app again.</li>
+          <li>Coming from 1.2.0, the built-in characters show as 1.5 draws them.</li>
+          <li>On native Wayland (sway, Hyprland), the overlay moves to another monitor when its own goes, instead of quitting.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.5.0" date="2026-11-10">
+      <description>
+        <p>The characters come to life, and the overlay finds a place in your day.</p>
+        <ul>
+          <li>Tap the characters: they greet each other, play tag, follow one another and say lines of their own.</li>
+          <li>Ten built-in characters that walk, fall, can be picked up and fall asleep, and a welcome on the first run.</li>
+          <li>Reminders at a set time, a focus timer, bedtime and snooze, and a welcome when you come back.</li>
+          <li>Undo, several characters at once, groups and alignment in edit mode.</li>
+          <li>Named scenes with pictures and a schedule; share a scene or one character, or back up everything in one file.</li>
+          <li>Sounds at the volume you want, one for each character, quiet at bedtime.</li>
+          <li>The global shortcuts are Super+Alt+A, H and P in a new configuration.</li>
+          <li>A laptop's NVIDIA GPU is left asleep, and fewer frames are drawn while nothing moves.</li>
+          <li>The app's id is eu.animaengine.Anima, after the project's domain; it replaces com.animaengine.Anima.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.4.0" date="2026-09-28">
+      <description>
+        <p>Screen readers, a file chooser, and a command palette that runs actions.</p>
+        <ul>
+          <li>Screen readers such as Orca can read and operate the settings panel, on X11 and on native Wayland.</li>
+          <li>Add file… in the Scene tab adds characters through the desktop's file chooser.</li>
+          <li>The command palette (Ctrl+K) runs any action and shows its shortcut.</li>
+          <li>The arrow keys in the command palette now choose the row that Enter picks.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.3.0" date="2026-09-27">
+      <description>
+        <p>Editing on every monitor, and input methods on native Wayland.</p>
+        <ul>
+          <li>Characters on any monitor can be selected and moved, and dragged from one screen to another.</li>
+          <li>Input methods for Chinese, Japanese and Korean work on the native Wayland backend.</li>
+          <li>Native Wayland no longer leaves a monitor empty when launched with another one focused.</li>
+          <li>A right-click menu opened away from the pointer no longer closes by itself.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.2.1" date="2026-09-27">
+      <description>
+        <p>Fixes found by running what 1.2 had only tested.</p>
+        <ul>
+          <li>The sound device is opened only while a character plays a sound, and only the default one.</li>
+          <li>Relaunching right after Quit no longer leaves nothing running.</li>
+          <li>The Flatpak starts on Wayland sessions and shows its tray icon, with fewer permissions.</li>
+          <li>The AppImage uses the system's keyboard library and no longer prints xkbcommon errors.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.2.0" date="2026-09-25">
+      <description>
+        <p>Scripted characters, sound, and shortcuts that work on every keyboard layout.</p>
+        <ul>
+          <li>A character's motion can be a small Rhai script from your asset library, sandboxed and bounded.</li>
+          <li>Scripts can play sounds, panned to where the character is on screen.</li>
+          <li>Scripts can react to overall machine load; they cannot see what is running.</li>
+          <li>Shortcuts now work on AZERTY, QWERTZ and other non-US layouts; German shows Strg.</li>
+          <li>A config that lists only some settings is no longer replaced by the defaults.</li>
+          <li>On native Wayland, file drops and the tray icon work for the first time.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.1.0" date="2026-09-08">
+      <description>
+        <p>Two new interactions, and eighteen defects found by running the overlay on a screen instead of only testing it.</p>
+        <ul>
+          <li>Poke a mascot to make it react, and hover-startle so they recoil from the cursor.</li>
+          <li>Native Wayland gained click-to-select and dragging, which it never had.</li>
+          <li>Ctrl+K and every text-editing shortcut work again on native Wayland.</li>
+          <li>Keybinding rows no longer hide their own buttons; Light-theme tab icons meet contrast.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-08-18">
+      <description>
+        <p>The stable 1.0 release, after a three-candidate bake and an external security audit.</p>
+        <ul>
+          <li>Click-through transparent overlay on X11 and native Wayland, GPU-accelerated.</li>
+          <li>Drop PNG / GIF / WebP / JPEG / MP4 to add characters; Shimeji pack import.</li>
+          <li>Durable config: atomic writes, migrations with backups, safe hot-reload.</li>
+          <li>Embedded SBOMs, build provenance attestation, and a strict dependency-audit gate.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.9.0" date="2026-06-20">
+      <description>
+        <p>Stability freeze: hardening, measurement, and a 1.0-grade audit — no new features.</p>
+        <ul>
+          <li>Config schema versioning with a tested migration chain and a pre-migration backup.</li>
+          <li>A memory-soak harness plus a leak audit that bounded the on-disk decode cache.</li>
+          <li>GPU surface-loss recovery, expanded fuzzing, and a perf-HUD GPU block.</li>
+          <li>Full docs-vs-code and cross-locale audits; the bugfix-only freeze rules are published.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.8.0" date="2026-06-13">
+      <description>
+        <p>UI/UX polish, release-build provenance, and X11 window-awareness.</p>
+        <ul>
+          <li>Reduce-motion toggle, a first-run tour, inspector slider units with double-click reset, and a keyboard-navigable command palette.</li>
+          <li>High-contrast theme variants now restyle every custom widget; the whole UI is translated across all ten locales.</li>
+          <li>Physics-enabled characters can land on and walk along the top edges of your windows (X11 only).</li>
+          <li>Tag-triggered release builds with provenance attestations and embedded SBOMs; on-disk crash reports.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.7.0" date="2026-06-12">
+      <description>
+        <p>Content and feature completion: multi-state animations and Shimeji pack import.</p>
+        <ul>
+          <li>Entities switch between idle, walk, fall and drag animation sequences automatically, with direction-aware sprite mirroring.</li>
+          <li>Import Shimeji desktop-mascot packs by dropping the pack folder onto the overlay — sprites, states and walk speed map automatically.</li>
+          <li>The asset library shows thumbnails, generated in the background.</li>
+          <li>Sprite groups now apply their offset and scale visually, in the hit-test and in the inspector.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.6.0" date="2026-06-12">
+      <description>
+        <p>Platform completeness: portal-based global shortcuts and true multi-monitor rendering.</p>
+        <ul>
+          <li>Global hotkeys via the GlobalShortcuts desktop portal (GNOME 48+, KDE Plasma 5.27+) — native Wayland sessions get working shortcuts without XWayland; automatic fallback to XGrabKey elsewhere.</li>
+          <li>Per-monitor overlay windows: entities render on the monitor their position or pin resolves to; hotplug rebuilds windows and re-resolves pins with a notification.</li>
+          <li>The Keybindings tab shows which shortcut backend is active.</li>
+          <li>Suspend/resume and stall-recovery test protocol documented.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.5" date="2026-06-10">
+      <description>
+        <p>Performance, correctness and hardening release driven by two external reviews plus the audit that verified them.</p>
+        <ul>
+          <li>Idle-aware frame pacing: the overlay no longer redraws at display refresh around the clock — a static scene sleeps (2 s heartbeat), playing sprites wake the loop at their own frame rate, edit mode stays at full refresh.</li>
+          <li>The launcher icon finally renders: the SVG started with an XML prolog that gdk-pixbuf's format sniffing never recognised, so GNOME Shell drew a blank tile since 0.2.0.</li>
+          <li>Animations with per-frame GIF/WebP delays keep correct timing when frames are skipped; the BounceOut easing no longer shortens the loop.</li>
+          <li>A full 64-entity scene draws every sprite (quad budget off-by-two) and preset Replace no longer leaks GPU textures.</li>
+          <li>Aggregate decoded-memory budget (1 GB default, ANIMA_MEMORY_BUDGET_MB to override) on top of the per-asset cap.</li>
+          <li>Asset cache key includes nanosecond mtime + size, so same-second edits invalidate correctly.</li>
+          <li>XDG fallback directories prefer XDG_RUNTIME_DIR and verify tmpdir ownership before use.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.4" date="2026-06-09">
+      <description>
+        <p>Post-refactor audit follow-up: two high and two medium findings closed, none exploitable from a cold start.</p>
+        <ul>
+          <li>The 64-entity cap is enforced on every runtime add path (drag-drop, library, duplicate, presets), not just config load.</li>
+          <li>Config-path fallback hardened to a uid-scoped directory.</li>
+          <li>Redaction sweep over three remaining info-level log lines; library log lines resist hand-edited control characters.</li>
+          <li>Translation lookups recover from a poisoned lock instead of taking the render thread down.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.3" date="2026-06-08">
+      <description>
+        <p>Re-audit follow-up to 0.5.2. Zero regressions found from the previous patches; two medium and four low audit findings addressed.</p>
+        <ul>
+          <li>Finish the path-redaction sweep across 11 remaining info-level traces.</li>
+          <li>Filter Unicode Cf characters (zero-width / bidi-override / format codes) from text events on the Wayland path.</li>
+          <li>PNG sequence loader applies the decoded-bytes cap during parallel decode to avoid transient peak memory.</li>
+          <li>Search-box TextEdit widgets gain char_limit(256).</li>
+          <li>D-Bus try_send overflow logs at debug level with method name and error.</li>
+          <li>Asset library scanner canonicalises entries and drops anything escaping the library root.</li>
+          <li>SAFETY comments added to libc::getuid call sites introduced in 0.5.2.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.2" date="2026-06-08">
+      <description>
+        <p>Follow-up to 0.5.1. Closes the four medium-severity audit findings (path-traversal hardening on the library, safer XDG fallback when ProjectDirs unreachable, redacted paths in info logs, pid-scoped atomic-write temp files) plus a documentation language sweep.</p>
+        <ul>
+          <li>Library asset paths now canonicalised and rejected when they escape library_root.</li>
+          <li>XDG fallback uses uid-scoped tmpdir instead of honouring $HOME blindly.</li>
+          <li>Info-level traces log file names only; full paths moved to debug.</li>
+          <li>util::tmp_sibling includes pid so racing instances can't truncate each other's tmp files.</li>
+          <li>Documentation sweep: anglicised phase labels, removed lingering model-name references.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.1" date="2026-06-08">
+      <description>
+        <p>Security patch for the opt-in native Wayland backend. Eight findings from a 0.5.0 audit addressed — three critical, four high, one informational. The default X11 backend is unaffected; users running ANIMA_USE_WAYLAND_NATIVE=1 should upgrade promptly.</p>
+        <ul>
+          <li>Wayland drop now runs the X11 path's pre-validate gate (size cap + extension whitelist + regular-file check).</li>
+          <li>Drop reader thread bounded: 64 KiB read cap, max 4 concurrent workers, bounded result channel.</li>
+          <li>D-Bus action queue switched to sync_channel(64) with per-frame coalescing of idempotent toggles.</li>
+          <li>URI-list parser capped at 256 paths to foreclose unbounded Vec allocation.</li>
+          <li>percent_decode reconstructs UTF-8 properly; files with diacritics in their names now drop correctly.</li>
+          <li>Control characters from xkbcommon utf8 stripped before egui Text dispatch.</li>
+          <li>threat-model.md documents the expanded D-Bus surface and the coalescing mitigations.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-06-08">
+      <description>
+        <p>Phase E — platform reach (Linux half). The native Wayland backend reaches feature parity with the X11 path on wlroots compositors. macOS and FreeBSD remain out of scope for 0.5 — without hardware to test on, scaffolding those would be promising support we can't honour.</p>
+        <ul>
+          <li>Native Wayland keyboard via sctk's xkbcommon feature — keysym decoding, UTF-8 composition, modifier tracking.</li>
+          <li>Pointer + drag-drop (text/uri-list) wired end-to-end on the wlr-layer-shell path.</li>
+          <li>Egui paint integration: settings panel, command palette, toasts, context menu all render on the native Wayland surface.</li>
+          <li>D-Bus global-shortcut bridge — compositor bindings (sway/Hyprland/river) invoke ToggleEditMode / HideOverlay / ToggleGlobalPlayback via gdbus.</li>
+          <li>wl_output enumeration drives the multi-monitor picker; HiDPI scales egui's pixels_per_point.</li>
+          <li>cargo-fuzz harness covers the chord parser, URI-list parser, and asset-type detector.</li>
+          <li>docs/wayland.md and docs/fuzzing.md cover usage and CI integration.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-06-07">
+      <description>
+        <p>Phase D — UX completion. Ten sub-phases across rebindable keyboard map, persistent panel state, runtime AccessKit toggle, locale review pipeline, surfaced failure paths, live perf overlay, onboarding polish, empty-state CTAs, and a consistency sweep.</p>
+        <ul>
+          <li>Rebindable keyboard map: 27 actions in a dedicated Keybindings tab with record / conflict-detect / reset; chord set persists in config.toml and the global hotkeys read from it.</li>
+          <li>Persistent collapse state for inspector sections + preset gallery so users don't re-collapse the same surfaces after every restart.</li>
+          <li>Runtime AccessKit toggle in Appearance → Accessibility; AT-SPI tree-update generation can be turned off without rebuilding.</li>
+          <li>Native-speaker review pipeline + per-locale audit docs + GitHub issue template under docs/locale-audit/.</li>
+          <li>Persistent warning banners + filled-in toast wiring at previously silent failure paths.</li>
+          <li>Live perf overlay (Ctrl+Shift+`): FPS + per-system timings + RSS + 120-frame sparkline + chrome-tracing JSON snapshot export.</li>
+          <li>Onboarding 2.0: "What's new in 0.4" highlight panel + new hint sites + "Reset onboarding hints" button.</li>
+          <li>Empty-state CTAs route users to the next action (Browse presets, Copy asset path).</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.2" date="2026-06-04">
+      <description>
+        <p>Patch release fixing the launcher icon for real this time. Two related freedesktop-spec corner cases caused GNOME Shell 47+ on Ubuntu to render the launcher entry without an icon even though the PNGs were valid and the hicolor theme cache was fresh.</p>
+        <ul>
+          <li>Rename the .desktop file to com.animaengine.Anima.desktop so it matches the AppStream &lt;id&gt; — GNOME Shell uses that filename↔id relationship as a key for icon resolution in the dock/launcher.</li>
+          <li>Set X11 WM_CLASS + Wayland app_id explicitly to "animaEngine" so the runtime window matches the .desktop StartupWMClass; without this, the dock would create a separate "running" entry alongside the pinned one.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.1" date="2026-06-03">
+      <description>
+        <p>Patch release fixing a missing app-launcher icon on GNOME/Yaru and any other desktop that resolves icons through hicolor's discrete-size lookup before falling back to scalable/.</p>
+        <ul>
+          <li>Ship pre-rasterized PNGs at 16/24/32/48/64/128/256 px alongside the scalable SVG.</li>
+          <li>Makefile install + cargo-deb assets pick them up automatically; build-deb.sh runs the new render-icons.sh first.</li>
+          <li>gtk-update-icon-cache refresh wired into make install / uninstall.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-06-03">
+      <description>
+        <p>Phase C — engine polish. Ten sub-phases across multi-monitor, multi-window data, asset library, behavior expansion, animation curves, and sprite groups.</p>
+        <ul>
+          <li>Multi-monitor distribution modes (PerMonitor / Span / Single-by-name) with per-entity pin and Ctrl+M cycle hotkey.</li>
+          <li>Multi-window data layer — WindowConfig with backwards-compat migration.</li>
+          <li>Asset library — directory scan, persistent index, search-filter UI, drag-drop validation preserved on every "Add to scene".</li>
+          <li>Bounce behavior (Horizontal / Vertical / Both axes) with rest-position locking and drag invalidation.</li>
+          <li>Six easing curves on the per-frame timing pipeline; GIF/WebP delays remain authoritative.</li>
+          <li>Sprite groups (data + visibility composition); a hidden group hides every member, click hit-test honours it.</li>
+          <li>Hand-tuned performance baseline ships under examples/perf_baseline.rs.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.1" date="2026-06-03">
+      <description>
+        <p>Patch release fixing a startup crash on systems without libxkbcommon-x11 preinstalled. Affects AppImage on minimal containers and fresh .deb installs.</p>
+        <ul>
+          <li>Bundle libxkbcommon-x11 explicitly in the AppImage (linuxdeploy can't discover dlopen'd libraries on its own).</li>
+          <li>Add libxkbcommon-x11-0 to .deb depends.</li>
+          <li>Install libxkbcommon-x11-dev across all CI jobs so smoke tests pass on Xvfb runners.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-06-02">
+      <description>
+        <p>UI/UX polish release. Twelve sub-phases focused on coherence, accessibility, and localisation.</p>
+        <ul>
+          <li>Four themes: Dark, Light, Dark · High contrast, Light · High contrast (WCAG AAA).</li>
+          <li>Tabbed settings sidebar: Inspector, Scene, Appearance.</li>
+          <li>Six bundled scene presets — Append or Replace.</li>
+          <li>Ctrl+K command palette with fuzzy search over themes and presets.</li>
+          <li>Ten UI languages — English, Română, Español, Deutsch, Français, Italiano, Português (BR), Polski, Nederlands, 日本語.</li>
+          <li>AccessKit bridge for AT-SPI screen readers; keyboard reference table in Appearance.</li>
+          <li>New Ghost Mascot app icon.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-06-02">
+      <description>
+        <p>Initial development snapshot.</p>
+      </description>
+    </release>
+  </releases>
+</component>

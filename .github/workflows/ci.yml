@@ -1,0 +1,743 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Weekly canary run: re-checks the advisory DBs against an unchanged
+  # tree and runs the schedule-only jobs below (beta toolchain, Wayland
+  # smoke, coverage) — upstream breakage gets caught the week it lands,
+  # not the day we happen to push.
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+# CI only reads the repo; keep the token read-only (least privilege).
+permissions:
+  contents: read
+
+# Rapid-fire pushes supersede each other — cancel the stale run instead
+# of paying for both. Scheduled runs get their own group (a weekly
+# canary must never cancel a push run, or vice versa).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# NOTE: no global `RUSTFLAGS: -D warnings` — it would leak into every
+# cargo invocation in every job, including `cargo install` of CI tools,
+# where a warning in a tool's own dependency tree would fail *our*
+# pipeline. Warnings-as-errors is enforced where it belongs: clippy
+# (explicit -D) and rustdoc (RUSTDOCFLAGS on the doc job).
+env:
+  CARGO_TERM_COLOR: always
+
+# The tools a job installs are at a version, as release.yml's are: a run
+# checks the tree with the same tools as the last one, and a new release
+# of a tool — a new lint, a changed default — comes in by a bump on
+# purpose, not on whichever day it was published (BUILD-002). The weekly
+# canary still meets new advisories: the databases are not pinned.
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # actionlint is a Go tool — taiki-e/install-action can't provide
+      # it (it fell through to cargo-binstall and failed: not a crate).
+      # The official download script fetches a pinned release binary.
+      # shellcheck is preinstalled on the runner, so actionlint's
+      # shellcheck rules are active here — keep that in mind when a
+      # local run (without shellcheck) comes up clean.
+      # Pinned twice over: the script is fetched from the `v1.7.12` tag
+      # rather than `main` (a mutable branch whose contents we execute
+      # with bash), and its SHA-256 is verified before it runs. Bump the
+      # version, the tag and the hash together — re-download the script
+      # and run `sha256sum` on it to get the new value.
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SCRIPT_SHA256: 72fa3e45ac20f3c3a512d6747b4fcf719e21f890e8c43e78d48a41fdfb900c4e
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash" \
+            -o /tmp/download-actionlint.bash
+          echo "${ACTIONLINT_SCRIPT_SHA256}  /tmp/download-actionlint.bash" | sha256sum -c -
+          bash /tmp/download-actionlint.bash "${ACTIONLINT_VERSION}" /tmp
+      - run: /tmp/actionlint -color
+
+  clippy:
+    name: clippy
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Dropped ubuntu-22.04 in 0.2.0 — Swatinem/rust-cache was racing
+        # against new transitive deps (ksni / zbus) and producing
+        # spurious "can't find crate" errors. 24.04 is our LTS target
+        # of record; the AppImage covers 22.04 users at runtime.
+        os: [ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          components: clippy
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      # The crates' licences every package ships, as Cargo.lock now has
+      # them: a crate added or bumped without them fails here.
+      - run: python3 scripts/third-party-licenses.py --check
+      # Keep the openh264-free (`--no-default-features`) build lint-clean so
+      # the `video` feature gate can't bit-rot.
+      - run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+
+  cross:
+    # The Windows and FreeBSD ports are compiled nowhere else — no runner
+    # builds them — so without this a Linux-only change can break them
+    # without anyone noticing. Clippy rather than `check`, so they stay
+    # lint-clean too. Without `video`: openh264 compiles C and would need a
+    # cross toolchain; with and without `audio`, the other optional feature.
+    # This proves the ports *compile*; running them needs the real OS.
+    name: cross-check (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-pc-windows-gnu, x86_64-unknown-freebsd]
+    env:
+      TARGET: ${{ matrix.target }}
+      # Nothing is linked, so letting pkg-config answer build scripts from
+      # the host's headers is harmless. smithay-client-toolkit's build
+      # script insists on finding xkbcommon even for a FreeBSD check.
+      PKG_CONFIG_ALLOW_CROSS: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          components: clippy
+          targets: ${{ matrix.target }}
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo clippy --locked --target "$TARGET" --no-default-features --all-targets -- -D warnings
+      - run: cargo clippy --locked --target "$TARGET" --no-default-features --features audio --all-targets -- -D warnings
+      # Docs too: a link to a unix-only item broke the Windows build of
+      # them, and the Linux `doc` job cannot see that.
+      - run: cargo doc --locked --target "$TARGET" --no-default-features --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  windows-tests:
+    # The Windows port's unit tests, run: under Wine, its named mutexes and
+    # events, the tray's commands and the layered window's bitmaps behave
+    # as on Windows — what the `cross` job's compile check cannot show.
+    # The whole lib suite, so a test that assumes Linux shows here too.
+    # The overlay itself still needs real Windows (docs/porting-windows.md).
+    name: Windows tests (Wine)
+    runs-on: ubuntu-24.04
+    env:
+      PKG_CONFIG_ALLOW_CROSS: "1"
+      CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+      WINEDEBUG: -all
+      # No Mono or Gecko prompts, and no menu entries written for the
+      # throwaway prefix.
+      WINEDLLOVERRIDES: "mscoree,mshtml=;winemenubuilder.exe=d"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mingw-w64-x86-64 wine64 libxkbcommon-dev libasound2-dev
+      # The package names its launcher differently from release to
+      # release: 24.04's `wine64` (Wine 9) has no `wine64` on PATH, only
+      # /usr/lib/wine/wine64; newer ones add `wine64-stable` and an
+      # alternative. Use the one this runner has, that runs.
+      - name: Find Wine
+        run: |
+          for w in wine64 wine64-stable wine-stable wine \
+                   /usr/lib/wine/wine64 /usr/lib/x86_64-linux-gnu/wine/wine64 \
+                   /usr/lib/x86_64-linux-gnu/wine/wine; do
+            if path=$(command -v "$w") && "$path" --version; then
+              echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=$path" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          dpkg -L wine64 | grep -E '/bin/|/wine' || true
+          echo "::error::no Wine launcher found"
+          exit 1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: windows-wine
+      - run: cargo test --locked --target x86_64-pc-windows-gnu --no-default-features --features audio --lib
+        env:
+          WINEPREFIX: ${{ runner.temp }}/wine
+
+  doc:
+    name: rustdoc
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      # Broken intra-doc links and malformed doc comments fail the
+      # build; private items are documented because the crate is a
+      # binary — the docs are for contributors, not an API surface.
+      - run: cargo doc --locked --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    name: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # See clippy job above for why 22.04 was dropped.
+        os: [ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: taiki-e/install-action@6cd13508893c0e7eab5f273c2575d3859bd7229a # v2
+        with:
+          tool: cargo-nextest@0.9.143
+      # `--retries 1`: a test that fails once and passes on retry is
+      # reported as FLAKY *by name* instead of failing the run — this
+      # is the flake-naming harness pre-registered in
+      # docs/plans/v0.9-freeze.md §W.2 (an intermittent single-test
+      # failure surfaced ~3× during 0.6/0.7 and was never identified).
+      # A test that fails twice still fails the job.
+      - run: cargo nextest run --locked --all-targets --retries 1 --no-fail-fast
+      # nextest does not run doctests; keep them covered separately.
+      - run: cargo test --locked --doc
+      # Benches must keep compiling (they're not in --all-targets'
+      # bench-harness set since [lib]/[bin] disable it); execution
+      # happens in the scheduled bench job below.
+      - run: cargo bench --no-run --locked
+
+  msrv:
+    name: MSRV (1.88)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
+        with:
+          # Keep in sync with `rust-version` in Cargo.toml. Derived
+          # from the strictest requirement in Cargo.lock (image 0.25.10)
+          # and verified with a full `cargo check --all-targets`.
+          toolchain: '1.88'
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: cargo check --locked --all-targets
+
+  machete:
+    name: unused dependencies
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@6cd13508893c0e7eab5f273c2575d3859bd7229a # v2
+        with:
+          tool: cargo-machete@0.9.2
+      # Source-scan only (no compilation): a direct dependency that no
+      # `use`/path reaches fails the job. False positives go in
+      # `[package.metadata.cargo-machete] ignored` with a comment.
+      - run: cargo machete
+
+  metadata:
+    name: desktop metadata
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # The same validators `make validate` runs locally — but here
+      # the tools are installed, so "skip" can't hide a regression.
+      # The .desktop ↔ metainfo <id> match is what GNOME Shell keys
+      # icon resolution on (broke silently before 0.3.2).
+      - name: Install validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils appstream
+      - run: desktop-file-validate data/eu.animaengine.Anima.desktop
+      - run: appstreamcli validate --no-net data/eu.animaengine.Anima.metainfo.xml
+      # The Flatpak builds offline from this list: a crate Cargo.lock
+      # gained and the list did not is one the build was never given.
+      - run: python3 scripts/cargo-sources.py --check
+      # Every program the Windows installer runs, by its full path: one
+      # named bare is looked for first beside the installer, in
+      # Downloads as a rule (SEC-001).
+      - run: python3 scripts/check-installer.py
+
+  build:
+    name: release build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: cargo build --release --locked
+      # Hand the binary to the smoke jobs — they exercise *this*
+      # artifact instead of paying for a second (debug) build.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-binary
+          path: target/release/anima_engine
+          retention-days: 1
+
+  smoke:
+    name: smoke test (Xvfb)
+    runs-on: ubuntu-24.04
+    needs: build
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Runtime-only job: no Rust toolchain. The dev packages below
+      # pull in the runtime libraries the release binary links against
+      # (plus the ones dlopen'd at runtime, see Cargo.toml deb notes).
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan1 mesa-vulkan-drivers libgl1 libx11-6 libxcb1 \
+            libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 \
+            libxrandr2 xvfb dbus dbus-daemon
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-binary
+      - run: chmod +x anima_engine
+      # dbus-run-session provides a real session bus, so the D-Bus
+      # paths (single-instance name ownership, tray probe, portal
+      # probe) execute instead of short-circuiting on "no bus".
+      - name: Run release binary under Xvfb + session bus for 5 seconds
+        run: |
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x720x24 &
+          sleep 2
+          timeout --preserve-status 5s \
+            dbus-run-session -- ./anima_engine || EXIT=$?
+          # 124 = timeout fired (expected); 0 = clean exit; anything else = failure
+          if [ "${EXIT:-0}" != "0" ] && [ "${EXIT:-0}" != "124" ] && [ "${EXIT:-0}" != "143" ]; then
+            echo "App exited with non-success/non-timeout code: $EXIT"
+            exit 1
+          fi
+          echo "Smoke test passed."
+
+  # ── Supply-chain checks ─────────────────────────────────────────────
+  # Both jobs run against the committed Cargo.lock and gate the build.
+  # A new RustSec advisory or a license drift in a transitive dep breaks
+  # the next push; the fix is either bumping the dep, replacing it, or
+  # adding an explicit ignore with a comment that explains why. See
+  # docs/threat-model.md §"Supply chain" for the policy and the current
+  # exception list lives in `deny.toml` (advisories.ignore).
+
+  audit:
+    name: cargo audit (RustSec)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit@0.22.2
+      # Known-ignored advisories:
+      #   RUSTSEC-2024-0436 — `paste` unmaintained. Pulled in transitively
+      #   via wgpu-hal's macOS metal backend and accesskit_winit's Windows
+      #   AT bridge, so the Windows release does compile it; but it is a
+      #   proc-macro — it runs in the compiler, pasting identifiers, and no
+      #   code of it is in the binary. Unmaintained, not vulnerable.
+      #   Revisit when wgpu / accesskit drop the dependency upstream.
+      #   RUSTSEC-2026-0186 — `memmap2` unsound (unchecked pointer offset).
+      #   The fixable 0.9.x instance was bumped to 0.9.11 (patched) in the
+      #   lockfile; the remaining 0.8.0 instance is pinned by xkbcommon
+      #   0.7.0 (-> smithay-client-toolkit 0.19.2), which has no 0.8.x
+      #   release carrying the fix. It's a soundness warning, not a remote
+      #   vuln, and our only mmap path there is xkb keymap files handed to
+      #   us by the compositor. Drop this ignore once xkbcommon bumps its
+      #   memmap2 requirement upstream.
+      #   RUSTSEC-2026-0192 — `ttf-parser` unmaintained (no patched
+      #   version exists; the author archived it). Pulled transitively by
+      #   egui's text stack (epaint -> ab_glyph -> owned_ttf_parser) — not
+      #   our dependency to swap. Exposure is minimal by construction: it
+      #   only ever parses the fonts compiled into the binary (egui's
+      #   defaults + the phosphor icon font), never user-supplied or
+      #   downloaded font files. Drop this ignore when egui/ab_glyph move
+      #   to a maintained parser (the advisory suggests `skrifa`).
+      #   RUSTSEC-2026-0194 / -0195 — quick-xml DoS (quadratic attribute
+      #   scan / unbounded NsReader allocation), both fixed in >=0.41.0.
+      #   Our *direct* dependency — the one that parses untrusted Shimeji
+      #   pack XML in src/shimeji/ — was bumped 0.37 -> 0.41, so the only
+      #   attacker-reachable path is patched; wayland-scanner is on 0.41
+      #   too. One transitive copy remains and cannot be bumped without
+      #   upstream: 0.30.0 via accesskit's zbus_xml (parses our own static
+      #   D-Bus introspection XML, not attacker-supplied; no NsReader on
+      #   untrusted input). Drop these when accesskit bumps upstream.
+      # On push / PR this is a hard gate — a human is changing deps, so a
+      # vulnerable one must block. On the weekly `schedule` canary the
+      # lockfile is UNCHANGED, so a new finding is a freshly-published
+      # advisory, not a regression we introduced. Surface it as a warning
+      # annotation instead of a red build, and triage it into a dep bump
+      # or a justified ignore on the next working day. Failing the canary
+      # red every week just trains everyone to ignore it — the opposite of
+      # what a security gate is for.
+      #   RUSTSEC-2026-0249 — `smartstring` unmaintained. Transitive via
+      #   `rhai`, the behavior-script engine. Unlike the entries above,
+      #   this one IS reachable: rhai uses it for every string a script
+      #   touches. Accepted anyway because unmaintained is not vulnerable
+      #   — 1.0.1 has no known defect, it is a small stable string type,
+      #   and script strings are already capped (MAX_STRING_SIZE in
+      #   src/scripting.rs) inside a sandbox that has no I/O. Revisit if
+      #   an actual advisory lands against it, or if rhai drops it.
+      #   RUSTSEC-2026-0370 / -0371 / -0372 — `zvariant`, `zbus_names`,
+      #   `zvariant_derive` unmaintained as standalone crates: zbus 6.0
+      #   took them in as its `wire` and `names` modules and its derives.
+      #   Reachable — zvariant (de)serializes every D-Bus message we send
+      #   and get (portal, notifications, tray, single instance; we reach
+      #   it as `zbus::zvariant`) — but unmaintained is not vulnerable: no
+      #   defect is known in either version, the code lives on maintained
+      #   in zbus 6, and the bus is the user's own session. Two copies, and
+      #   neither is ours alone to move: 5.x via zbus 5, shared with ksni
+      #   0.3 (the tray), and 4.x via accesskit_unix 0.13 (egui 0.31's
+      #   screen-reader bridge). Moving our own zbus to 6 alone would add
+      #   a third zbus and remove neither. Drop these when ksni and the
+      #   egui/accesskit stack are on zbus 6 — and move with them.
+      - name: cargo audit
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set +e
+          code=0
+          # The fuzz harness has a lockfile of its own, which nothing
+          # audited: it held an unsound rustix and a yanked async-executor
+          # the main one had moved past (BUILD-001).
+          for lock in Cargo.lock fuzz/Cargo.lock; do
+            echo "::group::cargo audit $lock"
+            cargo audit --file "$lock" --deny warnings \
+              --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2026-0186 \
+              --ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0194 \
+              --ignore RUSTSEC-2026-0195 --ignore RUSTSEC-2026-0249 \
+              --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 \
+              --ignore RUSTSEC-2026-0372 || code=1
+            echo "::endgroup::"
+          done
+          if [ "$code" -ne 0 ] && [ "$EVENT_NAME" = "schedule" ]; then
+            echo "::warning::cargo audit found a newly-published advisory on an unchanged lockfile. Triage: bump the crate or add a justified --ignore. Not failing the weekly canary."
+            exit 0
+          fi
+          exit "$code"
+
+  deny:
+    name: cargo deny check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install cargo-deny
+        run: cargo install --locked cargo-deny@0.19.4
+      # Same policy as the audit job: hard gate on push / PR, warn-only on
+      # the weekly schedule canary (unchanged lockfile → new advisory, not
+      # a regression). Licenses and bans can't newly fail on an unchanged
+      # tree, so tolerating the schedule run only ever softens advisories.
+      - name: cargo deny check
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set +e
+          cargo deny check
+          code=$?
+          if [ "$code" -ne 0 ] && [ "$EVENT_NAME" = "schedule" ]; then
+            echo "::warning::cargo deny found a new advisory on an unchanged lockfile. Triage on the next working day. Not failing the weekly canary."
+            exit 0
+          fi
+          exit "$code"
+
+  # ── Weekly canaries (schedule / manual only) ────────────────────────
+  # Early-warning jobs: they surface upstream or platform drift as a
+  # red scheduled run, and never block a push or a PR.
+
+  beta:
+    name: beta toolchain canary
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@482f49bd06e5fc9083e4fd71e1327793b1c839fe # beta
+        with:
+          components: clippy
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: taiki-e/install-action@6cd13508893c0e7eab5f273c2575d3859bd7229a # v2
+        with:
+          tool: cargo-nextest@0.9.143
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo nextest run --locked --all-targets --retries 1 --no-fail-fast
+
+  smoke-wayland:
+    name: smoke test (headless Weston)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    needs: build
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan1 mesa-vulkan-drivers libgl1 libxkbcommon0 \
+            libxkbcommon-x11-0 libwayland-client0 \
+            weston xvfb dbus dbus-daemon
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-binary
+      - run: chmod +x anima_engine
+      # Weston implements no wlr-layer-shell, so on this Wayland session
+      # the app takes its documented fallback: compositor probe → no
+      # layer-shell → the X11/XWayland route (it pins winit to X11, it
+      # does NOT open a native Wayland toplevel). That mirrors a real
+      # GNOME/KDE Wayland desktop, where XWayland is always present. We
+      # stand XWayland up with Xvfb (same X11 protocol) and point DISPLAY
+      # at it, so the probe→decision→X11-run chain actually completes
+      # instead of dying on "no X server" — that chain has been
+      # field-unvalidated since 0.6 (see the 0.6.0 "Known limitations").
+      - name: Run release binary on a Wayland session (XWayland fallback)
+        run: |
+          export XDG_RUNTIME_DIR=/tmp/xdg-runtime
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --socket=wayland-ci --idle-time=0 &
+          Xvfb :99 -screen 0 1280x720x24 &
+          sleep 3
+          export WAYLAND_DISPLAY=wayland-ci   # genuine Wayland session…
+          export DISPLAY=:99                  # …with XWayland (Xvfb) available
+          timeout --preserve-status 5s \
+            dbus-run-session -- ./anima_engine || EXIT=$?
+          if [ "${EXIT:-0}" != "0" ] && [ "${EXIT:-0}" != "124" ] && [ "${EXIT:-0}" != "143" ]; then
+            echo "App exited with non-success/non-timeout code: $EXIT"
+            exit 1
+          fi
+          echo "Wayland (XWayland fallback) smoke test passed."
+
+  bench:
+    name: benchmark canary
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      # Shared-runner numbers are too noisy to gate on; the value is
+      # the trend. criterion keeps its history in target/criterion —
+      # archived weekly so a regression has a paper trail.
+      - run: cargo bench --locked -- --quick 2>&1 | tee bench-output.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-results
+          path: |
+            bench-output.txt
+            target/criterion
+          retention-days: 90
+
+  soak:
+    name: memory soak (Xvfb)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev \
+            xvfb mesa-vulkan-drivers dbus dbus-daemon
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      # 10-minute soak with 20 s sampling (~30 points) — long enough to
+      # regress RSS, short enough for a nightly shared runner. The
+      # 30-minute and 7-day protocols are manual (docs/soak-testing.md).
+      # Software GL/Vulkan via llvmpipe; no real GPU on the runner.
+      - name: Soak
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        run: dbus-run-session -- scripts/soak.sh 600 20 1024
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: soak-report
+          path: |
+            build/soak-report-*.md
+            build/soak-*.csv
+          retention-days: 30
+
+  fuzz:
+    name: fuzz smoke (nightly)
+    # Every push and pull request, briefly — a parser that panics on what
+    # a file or a hand edit can hold is caught the day it lands — and a
+    # minute a target on the weekly canary and on demand.
+    runs-on: ubuntu-24.04
+    env:
+      FUZZ_SECONDS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '60' || '15' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@7c8d7d138f5c09cef361f8214cf96882cd029cdb # nightly
+      # The fuzz package depends on the full crate, so it needs the same
+      # GPU/X system libs the build job installs.
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: fuzz
+      - run: cargo install --locked cargo-fuzz@0.13.2
+      # cargo fuzz has no --locked of its own: fail here if
+      # fuzz/Cargo.lock is not the one the build would use, instead of
+      # fuzzing whatever resolved that day (BUILD-001).
+      - run: cargo +nightly metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
+      # Every target fuzz/Cargo.toml names — a new one is fuzzed without
+      # being added here — each corpus seeded from the committed seeds so
+      # the fuzzer starts from valid inputs instead of empty ones. A panic
+      # or a sanitizer hit fails the job; the reproducer is uploaded below.
+      - name: Fuzz each target
+        run: |
+          for t in $(cargo +nightly fuzz list); do
+            mkdir -p "fuzz/corpus/$t"
+            if [ -d "fuzz/seeds/$t" ]; then cp fuzz/seeds/"$t"/* "fuzz/corpus/$t/"; fi
+            echo "::group::fuzz $t (${FUZZ_SECONDS} s)"
+            # -timeout: an input that runs on is a failure too — a 32-byte
+            # MP4 looped the decoder for good — not a run that ends with
+            # the clock (TEST-001).
+            cargo +nightly fuzz run "$t" -- -max_total_time="$FUZZ_SECONDS" -timeout=10
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+          retention-days: 30
+
+  coverage:
+    name: coverage (lcov artifact)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          components: llvm-tools-preview
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libxrandr-dev libasound2-dev
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: taiki-e/install-action@6cd13508893c0e7eab5f273c2575d3859bd7229a # v2
+        with:
+          tool: cargo-llvm-cov@0.9.1,cargo-nextest@0.9.143
+      - run: cargo llvm-cov nextest --locked --all-targets --lcov --output-path lcov.info
+      # No external coverage service — the lcov file is the artifact;
+      # inspect locally with `genhtml` or an editor extension.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-lcov
+          path: lcov.info
+          retention-days: 30

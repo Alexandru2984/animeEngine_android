@@ -1,0 +1,94 @@
+# cargo-deny configuration for animaEngine.
+# Run locally with: cargo deny check
+#
+# Three concerns are checked:
+#   - advisories  (matches cargo-audit; deny known vulns)
+#   - licenses    (allowlist + deny known incompatibles)
+#   - bans        (catch duplicate / yanked / wildcard deps)
+
+[graph]
+# The targets we ship or build in CI: Linux, the Windows release
+# (x86_64-pc-windows-gnu) and FreeBSD (CI's cross job). Windows-only
+# crates were left out of every check before — licences, advisories and
+# bans (BUILD-001).
+exclude-dev = false
+targets = [
+    { triple = "x86_64-unknown-linux-gnu" },
+    { triple = "aarch64-unknown-linux-gnu" },
+    { triple = "x86_64-pc-windows-gnu" },
+    { triple = "x86_64-unknown-freebsd" },
+]
+
+[advisories]
+version = 2
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# `deny` is the strictest knob — any advisory in the graph fails CI.
+# `unmaintained = "workspace"` only flags crates we depend on directly
+# (transitive unmaintained crates are out of our control short of
+# rewriting upstream).
+unmaintained = "workspace"
+# Every unsound crate in the graph, not only direct ones: left out, it
+# defaults to "workspace", and the transitive unsound advisories ignored
+# below were not even looked at ("advisory-not-detected").
+unsound = "all"
+yanked = "deny"
+ignore = [
+    # This list is kept in lockstep with the `--ignore` flags on the
+    # `cargo audit` job in .github/workflows/ci.yml — one accepted-advisory
+    # policy, two tools. Each entry is transitive-only with no reachable
+    # exposure on our Linux targets; see the ci.yml comment block for the
+    # full per-advisory rationale.
+    "RUSTSEC-2024-0436", # paste unmaintained — transitive (wgpu-hal metal / accesskit win); a proc-macro, no code in the binary
+    "RUSTSEC-2026-0186", # memmap2 unsound — remaining 0.8.0 pinned by xkbcommon; only mmaps compositor keymaps
+    "RUSTSEC-2026-0192", # ttf-parser unmaintained — egui font stack; only parses fonts compiled into the binary
+    "RUSTSEC-2026-0194", # quick-xml quadratic attr scan — direct dep on 0.41; remaining 0.30 via zbus_xml parses our own XML
+    "RUSTSEC-2026-0249", # smartstring unmaintained — transitive via rhai; reachable, but unmaintained ≠ vulnerable (see ci.yml)
+    "RUSTSEC-2026-0195", # quick-xml unbounded NsReader — not used on untrusted input; transitive copies only
+    "RUSTSEC-2026-0370", # zvariant unmaintained — merged into zbus 6; 5.x via zbus 5 + ksni, 4.x via accesskit (see ci.yml)
+    "RUSTSEC-2026-0371", # zbus_names unmaintained — merged into zbus 6; same two copies, same reason
+    "RUSTSEC-2026-0372", # zvariant_derive unmaintained — merged into zbus 6; same two copies, same reason
+]
+
+[licenses]
+version = 2
+# We're MIT. The allowlist below is what's actually in our graph today;
+# bumping a dep that pulls a new SPDX expression triggers a fail and
+# forces a deliberate choice rather than silent license drift.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "MPL-2.0",
+    # Fonts shipped by egui (epaint_default_fonts).
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+confidence-threshold = 0.85
+exceptions = [
+    # Crate-specific carve-outs go here.
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+allow = []
+deny = []
+# Tracking known duplicates (different majors landed in our tree
+# transitively). Drop entries from this list as upstream catches up.
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
