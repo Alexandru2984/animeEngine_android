@@ -5,6 +5,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import eu.animaengine.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +52,18 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
     )
 }
 
+/** A titled part of a list of settings, a line above it. */
+@Composable
+fun Section(title: String) {
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    Text(
+        title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
 /** Show each message of [messages] in [host]: what the engine refused, and why. */
 @Composable
 fun ShowMessages(messages: Flow<String>, host: SnackbarHostState) {
@@ -60,10 +75,18 @@ fun ShowMessages(messages: Flow<String>, host: SnackbarHostState) {
 /**
  * The picture at [path] — a thumbnail the engine made — scaled down to
  * about [maxSide] pixels, or an empty tile while it loads or if it cannot.
+ * A new [version] reads a file written over again.
  */
 @Composable
-fun FileImage(path: String?, description: String?, modifier: Modifier = Modifier, maxSide: Int = 256) {
-    val image by produceState<ImageBitmap?>(null, path) {
+fun FileImage(
+    path: String?,
+    description: String?,
+    modifier: Modifier = Modifier,
+    maxSide: Int = 256,
+    version: Any? = null,
+    scale: ContentScale = ContentScale.Fit,
+) {
+    val image by produceState<ImageBitmap?>(null, path, version) {
         value = path?.let { withContext(Dispatchers.IO) { decode(it, maxSide) } }
     }
     val current = image
@@ -71,7 +94,7 @@ fun FileImage(path: String?, description: String?, modifier: Modifier = Modifier
         Image(
             bitmap = current,
             contentDescription = description,
-            contentScale = ContentScale.Fit,
+            contentScale = scale,
             modifier = modifier,
         )
     } else {

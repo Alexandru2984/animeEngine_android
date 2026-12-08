@@ -64,6 +64,11 @@ class EngineClient(private val runner: EngineRunner) {
     suspend fun setSettings(settings: EngineSettings): EngineSettings =
         EngineSettings.from(runner.request(op("set_settings").put("settings", settings.toJson())))
 
+    /** Draw [backdrop] (`crates/anima-android/src/backdrop.rs`) behind the characters. */
+    suspend fun setBackdrop(backdrop: JSONObject) {
+        runner.request(op("backdrop").put("backdrop", backdrop))
+    }
+
     private suspend fun scene(request: JSONObject) = SceneState.from(runner.request(request))
     private suspend fun shelf(request: JSONObject) = SceneShelf.from(runner.request(request))
 

@@ -9,6 +9,10 @@
     <uses-feature
         android:glEsVersion="0x00030000"
         android:required="true" />
+    <!-- The live wallpaper is one part of the app, not all of it. -->
+    <uses-feature
+        android:name="android.software.live_wallpaper"
+        android:required="false" />
 
     <!-- allowBackup="false" turns every backup off before Android 12; from
          12 on, data_extraction_rules keeps the scene out of cloud backups
@@ -33,5 +37,29 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The wallpaper picker's settings button: the app, opened on its
+             wallpaper screen. -->
+        <activity-alias
+            android:name=".WallpaperSettings"
+            android:exported="true"
+            android:label="@string/wallpaper_title"
+            android:targetActivity=".MainActivity" />
+
+        <!-- The live wallpaper. Only the system may bind it
+             (BIND_WALLPAPER); the user sets it through the system's own
+             preview and confirmation. -->
+        <service
+            android:name=".wallpaper.AnimaWallpaperService"
+            android:exported="true"
+            android:label="@string/wallpaper_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/wallpaper" />
+        </service>
     </application>
 </manifest>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The live wallpaper as the system's picker lists it; its settings
+     button opens the app's wallpaper screen (MainActivity's alias). -->
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/wallpaper_description"
+    android:settingsActivity="eu.animaengine.android.WallpaperSettings"
+    android:thumbnail="@mipmap/ic_launcher" />

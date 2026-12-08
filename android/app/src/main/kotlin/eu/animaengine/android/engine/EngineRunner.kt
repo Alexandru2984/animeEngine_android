@@ -33,8 +33,10 @@ sealed interface EngineStatus {
  * [frameRate] a second, and only while a surface is attached and the
  * runtime is visible and not paused: out of sight nothing ticks or draws.
  * Methods may be called from any thread.
+ *
+ * The app's runner is [editable]; a wallpaper's only shows the scene.
  */
-class EngineRunner(context: Context, name: String) {
+class EngineRunner(context: Context, name: String, private val editable: Boolean = true) {
     private val appContext = context.applicationContext
     private val thread = HandlerThread("anima-$name").apply { start() }
     private val handler = Handler(thread.looper)
@@ -65,7 +67,7 @@ class EngineRunner(context: Context, name: String) {
         handler.post {
             try {
                 NativeEngine.ensureInitialized(appContext)
-                handle = NativeEngine.create()
+                handle = NativeEngine.create(editable)
                 choreographer = Choreographer.getInstance()
                 publish()
             } catch (e: EngineException) {

@@ -129,4 +129,38 @@
 
     <string name="error_file">Fișierul nu a putut fi citit sau scris: %1$s</string>
     <string name="error_file_too_big">Fișierul are mai mult de %1$d MB.</string>
+
+    <!-- The live wallpaper -->
+    <string name="wallpaper_label">Scenă animaEngine</string>
+    <string name="wallpaper_description">Scena ta animaEngine, vie în spatele aplicațiilor.</string>
+    <string name="wallpaper_title">Fundal animat</string>
+    <string name="wallpaper_is_current">Scena ta este imaginea de fundal.</string>
+    <string name="wallpaper_not_current">Arată-ți scena în spatele aplicațiilor, pe ecranul de pornire.</string>
+    <string name="wallpaper_set">Setează ca imagine de fundal</string>
+    <string name="wallpaper_confirm_hint">Android arată mai întâi o previzualizare; imaginea de fundal se schimbă doar când confirmi acolo.</string>
+    <string name="wallpaper_scene_hint">Imaginea de fundal arată scena așa cum o editezi aici. Când nu se vede, personajele stau pe loc și nu se desenează nimic.</string>
+    <string name="wallpaper_no_picker">Acest dispozitiv nu are un selector de imagini de fundal animate.</string>
+    <string name="wallpaper_backdrop">În spatele personajelor</string>
+    <string name="wallpaper_backdrop_hint">O imagine de fundal animată nu e niciodată transparentă: Android arată o singură imagine de fundal odată.</string>
+    <string name="wallpaper_colors">Culoare</string>
+    <string name="wallpaper_gradients">Degrade</string>
+    <string name="wallpaper_picture">Imagine</string>
+    <string name="wallpaper_choose_picture">Alege o imagine</string>
+    <string name="wallpaper_picture_current">Imaginea ta</string>
+    <string name="wallpaper_touch_section">Atingere</string>
+    <string name="wallpaper_touch">Mută personajele cu degetul</string>
+    <string name="wallpaper_touch_hint">Ecranul de pornire trimite atingerile și imaginii de fundal, așa că glisarea între pagini poate muta și personajele.</string>
+    <string name="backdrop_night">Noapte</string>
+    <string name="backdrop_slate">Ardezie</string>
+    <string name="backdrop_ocean">Ocean</string>
+    <string name="backdrop_forest">Pădure</string>
+    <string name="backdrop_plum">Prună</string>
+    <string name="backdrop_sand">Nisip</string>
+    <string name="backdrop_rose">Trandafir</string>
+    <string name="backdrop_snow">Zăpadă</string>
+    <string name="backdrop_midnight">Miez de noapte</string>
+    <string name="backdrop_dusk">Amurg</string>
+    <string name="backdrop_sea">Mare</string>
+    <string name="backdrop_meadow">Pajiște</string>
+    <string name="backdrop_dawn">Zori</string>
 </resources>

@@ -59,9 +59,13 @@ object NativeEngine {
         verbose: Boolean,
     )
 
-    /** A new engine with the saved scene, on the calling thread. Never 0. */
+    /**
+     * A new engine with the saved scene, on the calling thread. Never 0.
+     * Not [editable], it only shows the scene — a wallpaper's — and takes
+     * it up again whenever the app saves it.
+     */
     @JvmStatic
-    external fun create(): Long
+    external fun create(editable: Boolean): Long
 
     /** Drop the engine; false when there was none (already destroyed). */
     @JvmStatic
@@ -98,6 +102,14 @@ object NativeEngine {
     /** Answer a JSON request (`crates/anima-android/src/commands.rs`) with JSON. */
     @JvmStatic
     external fun call(handle: Long, request: String): String
+
+    /**
+     * Take the picture at [from], a file in the engine's cache, as the
+     * wallpaper's: where the engine kept its copy. No engine is needed;
+     * call it off the main thread, after [ensureInitialized].
+     */
+    @JvmStatic
+    external fun importBackdrop(from: String): String
 }
 
 /** Where the engine keeps its files: all inside the app's private storage. */

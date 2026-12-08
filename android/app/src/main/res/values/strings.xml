@@ -127,4 +127,38 @@
 
     <string name="error_file">The file could not be read or written: %1$s</string>
     <string name="error_file_too_big">The file is larger than %1$d MB.</string>
+
+    <!-- The live wallpaper -->
+    <string name="wallpaper_label">animaEngine scene</string>
+    <string name="wallpaper_description">Your animaEngine scene, alive behind your apps.</string>
+    <string name="wallpaper_title">Live wallpaper</string>
+    <string name="wallpaper_is_current">Your scene is the wallpaper.</string>
+    <string name="wallpaper_not_current">Show your scene behind your apps, on the home screen.</string>
+    <string name="wallpaper_set">Set as wallpaper</string>
+    <string name="wallpaper_confirm_hint">Android shows a preview first; the wallpaper changes only when you confirm it there.</string>
+    <string name="wallpaper_scene_hint">The wallpaper shows the scene as you edit it here. Out of sight, the characters hold still and nothing is drawn.</string>
+    <string name="wallpaper_no_picker">This device has no live wallpaper picker.</string>
+    <string name="wallpaper_backdrop">Behind the characters</string>
+    <string name="wallpaper_backdrop_hint">A live wallpaper is never see-through: Android shows one wallpaper at a time.</string>
+    <string name="wallpaper_colors">Colour</string>
+    <string name="wallpaper_gradients">Gradient</string>
+    <string name="wallpaper_picture">Picture</string>
+    <string name="wallpaper_choose_picture">Choose a picture</string>
+    <string name="wallpaper_picture_current">Your picture</string>
+    <string name="wallpaper_touch_section">Touch</string>
+    <string name="wallpaper_touch">Move characters with a finger</string>
+    <string name="wallpaper_touch_hint">Your home screen passes touches on to the wallpaper too, so swiping between pages can move characters as well.</string>
+    <string name="backdrop_night">Night</string>
+    <string name="backdrop_slate">Slate</string>
+    <string name="backdrop_ocean">Ocean</string>
+    <string name="backdrop_forest">Forest</string>
+    <string name="backdrop_plum">Plum</string>
+    <string name="backdrop_sand">Sand</string>
+    <string name="backdrop_rose">Rose</string>
+    <string name="backdrop_snow">Snow</string>
+    <string name="backdrop_midnight">Midnight</string>
+    <string name="backdrop_dusk">Dusk</string>
+    <string name="backdrop_sea">Sea</string>
+    <string name="backdrop_meadow">Meadow</string>
+    <string name="backdrop_dawn">Dawn</string>
 </resources>

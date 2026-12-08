@@ -82,6 +82,7 @@ fun HomeScreen(
     onEdit: () -> Unit,
     onScenes: () -> Unit,
     onLibrary: () -> Unit,
+    onWallpaper: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val status by viewModel.runner.status.collectAsStateWithLifecycle()
@@ -149,6 +150,9 @@ fun HomeScreen(
                         OutlinedButton(onClick = onLibrary, enabled = ready, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.library_title))
                         }
+                    }
+                    OutlinedButton(onClick = onWallpaper, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.wallpaper_title))
                     }
                 }
             }

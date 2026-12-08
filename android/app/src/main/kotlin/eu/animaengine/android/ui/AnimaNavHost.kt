@@ -13,18 +13,25 @@ private object Routes {
     const val SCENES = "scenes"
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
+    const val WALLPAPER = "wallpaper"
 }
 
+/**
+ * The app's screens, from home — or, opened by the wallpaper picker's
+ * settings button, from the wallpaper's, where going back leaves ([onExit]).
+ */
 @Composable
-fun AnimaNavHost() {
+fun AnimaNavHost(openWallpaper: Boolean = false, onExit: () -> Unit = {}) {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = Routes.HOME) {
+    val back: () -> Unit = { if (!nav.popBackStack()) onExit() }
+    NavHost(navController = nav, startDestination = if (openWallpaper) Routes.WALLPAPER else Routes.HOME) {
         composable(Routes.HOME) {
             HomeScreen(
                 viewModel = viewModel(),
                 onEdit = { nav.navigate(Routes.EDITOR) },
                 onScenes = { nav.navigate(Routes.SCENES) },
                 onLibrary = { nav.navigate(Routes.LIBRARY) },
+                onWallpaper = { nav.navigate(Routes.WALLPAPER) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
             )
         }
@@ -54,6 +61,9 @@ fun AnimaNavHost() {
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(viewModel = viewModel(), onBack = { nav.popBackStack() })
+        }
+        composable(Routes.WALLPAPER) {
+            WallpaperScreen(viewModel = viewModel(), onBack = back)
         }
     }
 }

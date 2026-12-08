@@ -15,6 +15,10 @@ import eu.animaengine.android.ui.AnimaNavHost
 import eu.animaengine.android.ui.theme.AnimaTheme
 
 class MainActivity : ComponentActivity() {
+    /** Opened by the wallpaper picker's settings button (the `.WallpaperSettings` alias). */
+    private fun openedForWallpaper(): Boolean =
+        intent?.component?.className == WALLPAPER_SETTINGS
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -38,8 +42,11 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             AnimaTheme(dark = dark) {
-                AnimaNavHost()
+                AnimaNavHost(openWallpaper = openedForWallpaper(), onExit = ::finish)
             }
         }
     }
 }
+
+/** The alias the wallpaper's settings button opens (`res/xml/wallpaper.xml`): named by the namespace, whatever the application id. */
+private const val WALLPAPER_SETTINGS = "eu.animaengine.android.WallpaperSettings"
