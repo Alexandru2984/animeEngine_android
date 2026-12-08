@@ -8,6 +8,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod backdrop;
 mod commands;
 mod engine;
 mod registry;
@@ -139,12 +140,22 @@ pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_init(
     })
 }
 
+/// A new engine on the calling thread: the app's, which may change the
+/// saved scene, or — not `editable` — a viewer, which only shows it.
 #[no_mangle]
 pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_create(
     mut env: JNIEnv,
     _class: JClass,
+    editable: jboolean,
 ) -> jlong {
-    guard(&mut env, 0, |_| Ok(registry::insert(Engine::load())))
+    guard(&mut env, 0, |_| {
+        let engine = if editable != JNI_FALSE {
+            Engine::load()
+        } else {
+            Engine::viewer()
+        };
+        Ok(registry::insert(engine))
+    })
 }
 
 #[no_mangle]
@@ -309,6 +320,28 @@ pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_call(
             .ok_or("the engine is not set up")?;
         let answer = registry::with(handle, |e| commands::run(e, &request, &cache))??;
         env.new_string(answer)
+            .map(|s| s.into_raw())
+            .map_err(|e| format!("cannot return the answer: {e}"))
+    })
+}
+
+/// Take the picture at `from`, a file the app copied into its cache, as
+/// the wallpaper's (`backdrop::import_picture`); where it was kept. No
+/// engine is needed, so the app calls it off every engine's thread.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_importBackdrop(
+    mut env: JNIEnv,
+    _class: JClass,
+    from: JString,
+) -> jstring {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let from = string(env, &from)?;
+        let cache = anima_engine::util::app_dirs()
+            .map(|dirs| dirs.cache_dir().to_path_buf())
+            .ok_or("the engine is not set up")?;
+        let from = commands::in_cache(&cache, &from)?;
+        let kept = backdrop::import_picture(&from)?;
+        env.new_string(kept.to_string_lossy())
             .map(|s| s.into_raw())
             .map_err(|e| format!("cannot return the answer: {e}"))
     })

@@ -18,6 +18,9 @@ crate-type = ["cdylib"]
 # video (openh264 would bundle a C decoder; Android has MediaCodec) and no
 # audio (rodio/cpal) for now — see docs/android/feature-parity.md.
 anima_engine = { path = "../..", default-features = false }
+# The engine's own image crate, for the wallpaper's picture: decoded there,
+# kept here as a PNG.
+image = { version = "0.25", default-features = false, features = ["png"] }
 jni = "0.21.1"
 raw-window-handle = "0.6"
 serde = { version = "1", features = ["derive"] }

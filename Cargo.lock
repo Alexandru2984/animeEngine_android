@@ -206,6 +206,7 @@ name = "anima-android"
 version = "0.1.0"
 dependencies = [
  "anima_engine",
+ "image",
  "jni 0.21.1",
  "ndk",
  "raw-window-handle",

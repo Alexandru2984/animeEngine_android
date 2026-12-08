@@ -11,14 +11,17 @@ use std::time::Instant;
 
 use anima_engine::audio::AudioHost;
 use anima_engine::config::AppConfig;
+use anima_engine::config_watch::{ConfigWatcher, Poll, Reloaded};
 use anima_engine::input::drag::DragController;
 use anima_engine::input::multi;
 use anima_engine::input::selection::SelectionState;
 use anima_engine::monitor::DesktopBounds;
-use anima_engine::renderer::wgpu_renderer::{EditMarks, WgpuRenderer};
+use anima_engine::renderer::wgpu_renderer::{BackdropFit, EditMarks, WgpuRenderer};
 use anima_engine::scene::Scene;
 use anima_engine::scripting::{ScriptContext, ScriptHost};
 use anima_engine::undo::UndoHistory;
+
+use crate::backdrop::Backdrop;
 
 /// How many frames in a row may find the surface lost or outdated before
 /// the renderer is built again from the window; and how many rebuilds
@@ -92,9 +95,16 @@ pub struct Engine {
     pub(crate) editing: bool,
     /// The space the scene is laid out in, in scene units — the phone's
     /// screen — when the view only shows it, scaled: an in-app preview.
-    /// Without one, the scene is the view's size: a wallpaper, the
-    /// floating characters.
+    /// Without one, the scene is the view's size.
     stage: Option<(f32, f32)>,
+    /// Whether this instance may change the saved scene: the app's does;
+    /// a wallpaper only shows it, and takes it up again when the app
+    /// saves (`watcher`).
+    pub(crate) editable: bool,
+    watcher: Option<ConfigWatcher>,
+    /// What is drawn behind the characters: a wallpaper's colour or
+    /// picture. Made into a texture for each surface it gets.
+    backdrop: Backdrop,
 }
 
 /// How a scene is drawn on a surface: `units` is the surface's size in
@@ -178,12 +188,27 @@ impl Engine {
             undo: UndoHistory::default(),
             editing: false,
             stage: None,
+            editable: true,
+            watcher: None,
+            backdrop: Backdrop::None,
         }
+    }
+
+    /// The saved scene, only to be shown — a wallpaper. It never writes
+    /// the config, and takes the scene up again whenever the app saves it.
+    pub fn viewer() -> Self {
+        let mut engine = Self::load();
+        engine.editable = false;
+        engine.watcher = Some(ConfigWatcher::new());
+        engine
     }
 
     /// Write what the scene holds to the config, as the desktop does when
     /// an edit settles.
     pub(crate) fn save(&mut self) -> Result<(), String> {
+        if !self.editable {
+            return Ok(());
+        }
         self.config.take_scene(&self.scene);
         self.config
             .save()
@@ -239,11 +264,71 @@ impl Engine {
     /// on. A held scene neither ticks nor draws; when it goes on, the first
     /// tick's step is clamped by the scene, so nothing jumps.
     pub fn set_running(&mut self, running: bool) {
+        if running == self.running {
+            return;
+        }
         if !running {
             self.flush();
         }
         self.running = running;
         self.scene.set_suspended(!running);
+        // Said so a held scene can be seen to draw nothing until it goes on.
+        tracing::info!(
+            "Engine {} after {} frame(s)",
+            if running { "running" } else { "held" },
+            self.frames_drawn
+        );
+        // Coming back into sight, a viewer looks for the app's saves now.
+        if let (true, Some(watcher)) = (running, self.watcher.as_mut()) {
+            watcher.check_soon();
+        }
+    }
+
+    /// Draw `backdrop` behind the characters, from now on and on every
+    /// surface the engine gets.
+    pub(crate) fn set_backdrop(&mut self, backdrop: Backdrop) -> Result<(), String> {
+        if backdrop == self.backdrop {
+            return Ok(());
+        }
+        // Checked before it is kept: a bad colour is the caller's error.
+        let made = backdrop.frame()?;
+        self.backdrop = backdrop;
+        if let Some(view) = self.view.as_mut() {
+            show_backdrop(view, made);
+        }
+        Ok(())
+    }
+
+    /// A viewer takes up the scene the app saved, once it is read.
+    fn follow_saves(&mut self) {
+        let Some(watcher) = self.watcher.as_mut() else {
+            return;
+        };
+        match watcher.poll(false) {
+            Poll::Ready(reloaded) => self.take_up(*reloaded),
+            Poll::Failed(reason) => tracing::warn!("The saved scene could not be read: {reason}"),
+            Poll::WorkerLost => tracing::warn!("The saved scene's reader stopped"),
+            Poll::Idle | Poll::Discarded => {}
+        }
+    }
+
+    fn take_up(&mut self, reloaded: Reloaded) {
+        self.config = reloaded.config;
+        self.scene = reloaded.scene;
+        apply_settings(&mut self.scene, &self.config);
+        self.scene.set_suspended(!self.running);
+        self.selection.deselect();
+        self.drag = DragController::new();
+        self.pointer = None;
+        if let Some(view) = self.view.as_mut() {
+            self.scene.sharpen(anima_engine::entity::picture_cap());
+            view.last_frame = None;
+        }
+        self.fit();
+        tracing::info!(
+            "Took up the saved scene: {} character(s)",
+            self.scene.entities.len()
+        );
     }
 
     /// Draw on `window` from now on, `width`×`height` pixels at `density`
@@ -272,7 +357,7 @@ impl Engine {
         anima_engine::entity::set_detail_scale(density);
         self.scene.sharpen(anima_engine::entity::picture_cap());
         self.mark_all_dirty();
-        self.view = Some(View {
+        let mut view = View {
             renderer,
             window,
             pixels: (width, height),
@@ -281,7 +366,9 @@ impl Engine {
             last_frame: None,
             losses: 0,
             rebuilds: 0,
-        });
+        };
+        show_backdrop(&mut view, self.backdrop_frame());
+        self.view = Some(view);
         if self.stage.is_none() {
             self.fit();
         }
@@ -412,6 +499,10 @@ impl Engine {
         if !self.running {
             return Ok(false);
         }
+        if self.view.is_none() {
+            return Ok(false);
+        }
+        self.follow_saves();
         let Some(view) = self.view.as_mut() else {
             return Ok(false);
         };
@@ -499,6 +590,10 @@ impl Engine {
             match build_renderer(&view.window, view.layout) {
                 Ok(renderer) => {
                     view.renderer = renderer;
+                    let backdrop = self.backdrop_frame();
+                    if let Some(view) = self.view.as_mut() {
+                        show_backdrop(view, backdrop);
+                    }
                     self.mark_all_dirty();
                     Ok(true)
                 }
@@ -516,6 +611,16 @@ impl Engine {
         }
     }
 
+    /// The backdrop's picture, made again for a new surface; nothing for
+    /// one that cannot be made now (its file gone).
+    #[cfg(target_os = "android")]
+    fn backdrop_frame(&self) -> Option<(anima_engine::animation::frame::Frame, BackdropFit)> {
+        self.backdrop.frame().unwrap_or_else(|e| {
+            tracing::warn!("{e}");
+            None
+        })
+    }
+
     #[cfg(target_os = "android")]
     fn mark_all_dirty(&mut self) {
         for entity in &mut self.scene.entities {
@@ -531,6 +636,7 @@ impl Engine {
             format!("decoded_bytes={}", self.scene.total_decoded_bytes()),
             format!("running={}", self.running),
             format!("frames_drawn={}", self.frames_drawn),
+            format!("editable={}", self.editable),
             match self.stage {
                 Some((w, h)) => format!("stage={w}x{h}"),
                 None => "stage=view".into(),
@@ -574,6 +680,19 @@ fn sane_density(density: f32) -> f32 {
     } else {
         1.0
     }
+}
+
+/// Draw `backdrop` on `view` from now on.
+fn show_backdrop(
+    view: &mut View,
+    backdrop: Option<(anima_engine::animation::frame::Frame, BackdropFit)>,
+) {
+    let renderer = &mut view.renderer;
+    renderer.primary.set_backdrop(
+        &renderer.shared,
+        backdrop.as_ref().map(|(frame, fit)| (frame, *fit)),
+    );
+    view.last_frame = None;
 }
 
 /// The settings of `config` the scene keeps a copy of.
@@ -650,6 +769,49 @@ mod tests {
             ((411, 914), 2.625, (0.0, 0.0))
         );
         assert_eq!(v.to_scene(262.5, 0.0), (100.0, 0.0));
+    }
+
+    #[test]
+    fn a_viewer_only_shows_the_scene_and_takes_up_the_apps() {
+        crate::test_dirs();
+        let cache = std::env::temp_dir();
+        let mut viewer = Engine::viewer();
+        let id = viewer.scene.entities[0].id.clone();
+        for request in [
+            format!(r#"{{"op":"remove","id":"{id}"}}"#),
+            r#"{"op":"editing","on":true}"#.to_string(),
+            r#"{"op":"undo"}"#.to_string(),
+            r#"{"op":"set_settings","settings":{}}"#.to_string(),
+        ] {
+            let err = crate::commands::run(&mut viewer, &request, &cache).unwrap_err();
+            assert!(
+                err.contains("only shows") || err.contains("bad request"),
+                "{request}: {err}"
+            );
+        }
+        assert_eq!(viewer.character_count(), viewer.config.characters.len());
+        for request in [
+            r#"{"op":"state"}"#,
+            r#"{"op":"settings"}"#,
+            r##"{"op":"backdrop","backdrop":{"kind":"gradient","top":"#000000","bottom":"#ffffff"}}"##,
+        ] {
+            crate::commands::run(&mut viewer, request, &cache).unwrap();
+        }
+        assert!(crate::commands::run(
+            &mut viewer,
+            r#"{"op":"backdrop","backdrop":{"kind":"solid","color":"blue"}}"#,
+            &cache
+        )
+        .is_err());
+
+        // What the app saved, read: the viewer shows it, nothing selected.
+        viewer.selection.select(0);
+        let mut config = viewer.config.clone();
+        config.characters.truncate(1);
+        let scene = Scene::from_config(&config);
+        viewer.take_up(Reloaded { config, scene });
+        assert_eq!(viewer.character_count(), 1);
+        assert!(viewer.selection.selected_ids(&viewer.scene).is_empty());
     }
 
     #[test]

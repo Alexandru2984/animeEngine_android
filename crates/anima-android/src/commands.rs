@@ -118,6 +118,18 @@ enum Request {
     SetSettings {
         settings: Settings,
     },
+    /// Draw `backdrop` behind the characters (a wallpaper's).
+    Backdrop {
+        backdrop: crate::backdrop::Backdrop,
+    },
+}
+
+impl Request {
+    /// Whether a viewer — a wallpaper, which only shows the scene — may
+    /// be asked this.
+    fn for_viewers(&self) -> bool {
+        matches!(self, Self::State | Self::Settings | Self::Backdrop { .. })
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -143,6 +155,9 @@ struct Settings {
 pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, String> {
     let request: Request =
         serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
+    if !engine.editable && !request.for_viewers() {
+        return Err("this view only shows the scene; it cannot change it".into());
+    }
     let answer = match request {
         Request::State => state(engine),
         Request::Editing { on } => {
@@ -316,6 +331,10 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             engine.save()?;
             settings(engine)
         }
+        Request::Backdrop { backdrop } => {
+            engine.set_backdrop(backdrop)?;
+            json!({})
+        }
     };
     Ok(answer.to_string())
 }
@@ -476,8 +495,7 @@ fn open(engine: &mut Engine, saved: &SavedScene) -> Result<(), String> {
 /// Everything changed under the engine — a restore: load it all again.
 fn reload(engine: &mut Engine) {
     let editing = engine.editing;
-    let fresh = Engine::load();
-    engine.config = fresh.config;
+    engine.config = anima_engine::config::AppConfig::load();
     engine.scene.reset_to_configs(&engine.config.characters);
     engine.scene.groups = engine.config.groups.clone();
     apply_settings(&mut engine.scene, &engine.config);
@@ -753,7 +771,7 @@ fn scene_path(path: &str) -> Result<PathBuf, String> {
 
 /// `path`, if it is a file in the app's cache, where it puts what it
 /// imports and exports — or will be.
-fn in_cache(cache: &Path, path: &str) -> Result<PathBuf, String> {
+pub(crate) fn in_cache(cache: &Path, path: &str) -> Result<PathBuf, String> {
     let path = Path::new(path);
     let parent = path.parent().ok_or("not a file of the app's")?;
     let name = path.file_name().ok_or("not a file of the app's")?;
