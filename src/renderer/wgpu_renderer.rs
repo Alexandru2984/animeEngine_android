@@ -296,6 +296,13 @@ fn pick_alpha_mode(available: &[wgpu::CompositeAlphaMode]) -> Result<wgpu::Compo
     if available.contains(&PostMultiplied) {
         return Ok(PostMultiplied);
     }
+    // Android's swapchains offer only `Inherit`: the window says how it is
+    // composed — a surface is opaque unless the app made its window
+    // translucent, and then it is composed premultiplied, as drawn here.
+    #[cfg(target_os = "android")]
+    if available.contains(&wgpu::CompositeAlphaMode::Inherit) {
+        return Ok(wgpu::CompositeAlphaMode::Inherit);
+    }
     Err(AnimaError::other(format!(
         "no transparent alpha mode on this surface (available: {available:?}). \
          An opaque overlay would cover the desktop with black. \

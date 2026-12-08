@@ -1,5 +1,9 @@
 //! Cross-module constants. Module-local values stay in their modules.
 
+/// The engine's version, for a platform layer built on it (the Android
+/// app's diagnostics) to report rather than its own.
+pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The app's id: its desktop file's and metainfo's name, its D-Bus name,
 /// the id the desktop portals know it by, its Flatpak id. Reverse DNS of
 /// animaengine.eu, the project's domain (1.5) — Flathub verifies an id
