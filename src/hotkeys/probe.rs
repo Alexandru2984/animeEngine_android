@@ -160,7 +160,7 @@ pub fn resolve(
 /// The strategy types above stay portable — `HotkeyBackend` is a config
 /// field, so it has to deserialize everywhere — but the probe itself is
 /// a D-Bus call, and there is no session bus off unix.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub fn portal_version() -> Option<u32> {
     async_io::block_on(async {
         let conn = zbus::Connection::session().await.ok()?;
@@ -178,7 +178,7 @@ pub fn portal_version() -> Option<u32> {
 
 /// No desktop portal off unix — `RegisterHotKey` (via `global-hotkey`) is
 /// the native mechanism there, reached through `HotkeyStrategy::X11Grab`.
-#[cfg(not(unix))]
+#[cfg(not(all(unix, feature = "desktop")))]
 pub fn portal_version() -> Option<u32> {
     None
 }

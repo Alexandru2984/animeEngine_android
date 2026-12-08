@@ -38,6 +38,7 @@ pub fn set_super_held(held: bool) {
 }
 
 /// Whether Super was held at the last modifiers change.
+#[cfg(feature = "desktop")]
 pub(crate) fn super_held() -> bool {
     SUPER_HELD.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -200,6 +201,7 @@ impl KeyCode {
     /// user presses a chord to record. Mirrors `from_winit` but with
     /// egui's pre-mapped enum so the panel doesn't have to reach into
     /// winit's input space.
+    #[cfg(feature = "desktop")]
     pub fn from_egui(key: egui::Key) -> Option<Self> {
         use egui::Key as E;
         Some(match key {
@@ -288,6 +290,7 @@ impl KeyCode {
     /// Letters are here for layouts with no Latin letters at all — on a
     /// Cyrillic layout the logical key for C is `с`, which maps to nothing,
     /// and falling back to the position is what lets Ctrl+C work there.
+    #[cfg(feature = "desktop")]
     pub fn from_physical_winit(code: winit::keyboard::KeyCode) -> Option<Self> {
         use winit::keyboard::KeyCode as P;
         let letter = |c: char| Some(Self::Letter(c));
@@ -373,6 +376,7 @@ impl KeyCode {
     /// Build from winit's logical `Key`. Returns `None` for inputs not
     /// in our dispatch table (function keys, IME composition events,
     /// etc.) — callers ignore those.
+    #[cfg(feature = "desktop")]
     pub fn from_winit(key: winit::keyboard::Key<&str>) -> Option<Self> {
         use winit::keyboard::{Key, NamedKey as WK};
         Some(match key {

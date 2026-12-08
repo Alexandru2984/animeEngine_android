@@ -372,7 +372,7 @@ pub fn export_snapshot_to(sampler: &PerfSampler, path: &Path) -> std::io::Result
 /// directory instead of spelling one out, which is how its hint came to
 /// name `~/.cache/animaEngine` for a directory that is lower-case.
 pub fn snapshot_dir() -> PathBuf {
-    if let Some(proj) = directories::ProjectDirs::from("", "", "animaEngine") {
+    if let Some(proj) = crate::util::app_dirs() {
         return proj.cache_dir().to_path_buf();
     }
     // Fallback for stripped envs. Prefers $XDG_RUNTIME_DIR, then a

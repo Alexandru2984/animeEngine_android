@@ -219,6 +219,7 @@ fn characters_edited(
 /// pointer passing over. Only these open or extend a gesture: counting
 /// motion would merge two slider drags with the pointer moving between
 /// them into one step.
+#[cfg(feature = "desktop")]
 pub fn is_user_action(event: &egui::Event) -> bool {
     !matches!(
         event,

@@ -17,38 +17,43 @@
 
 // The GlobalShortcuts portal is a D-Bus (zbus) client and the grab an
 // X11 one — both unix-only; Windows registers through `global-hotkey`.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod portal;
 pub mod probe;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod x11_grab;
 
+#[cfg(feature = "desktop")]
 use crate::event::AnimaEvent;
+#[cfg(feature = "desktop")]
 use crate::keybindings::{Action, KeyBindings, KeyChord, ModifierMask};
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 use crate::keybindings::{KeyCode, NamedKey, SymbolKey};
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
 };
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 use std::collections::HashMap;
+#[cfg(feature = "desktop")]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 use winit::event_loop::EventLoopProxy;
 
 /// Owns the manager + the registered hotkeys (Windows). Dropping it
 /// un-registers every binding, so callers must hold this alive for the
 /// lifetime of the app.
+#[cfg(feature = "desktop")]
 pub struct HotkeyController {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop"))]
     _manager: GlobalHotKeyManager,
 }
 
 /// Actions that may be registered as global hotkeys. Per-entity
 /// shortcuts (NudgeUp, ToggleVisible, etc.) intentionally never make
 /// it here — there's no useful global meaning without a selection.
+#[cfg(feature = "desktop")]
 const GLOBAL_ACTIONS: &[Action] = &[
     Action::ToggleEditMode,
     Action::HideOverlay,
@@ -63,6 +68,7 @@ const GLOBAL_ACTIONS: &[Action] = &[
 /// portal bridge) so HideOverlay's toggle semantics — flip a shared
 /// visibility bit, emit Hide or Show accordingly — stay identical no
 /// matter which mechanism fired.
+#[cfg(feature = "desktop")]
 pub fn action_to_event(action: Action, visible: &AtomicBool) -> Option<AnimaEvent> {
     Some(match action {
         Action::ToggleEditMode => AnimaEvent::ToggleEditMode,
@@ -98,6 +104,7 @@ pub fn action_to_event(action: Action, visible: &AtomicBool) -> Option<AnimaEven
 /// The chords to register globally: those bound to `GLOBAL_ACTIONS`
 /// with a modifier. Bare-letter chords are deliberately skipped — a grab
 /// would steal the key from every other focused app.
+#[cfg(feature = "desktop")]
 pub fn global_chords(bindings: &KeyBindings) -> Vec<(KeyChord, Action)> {
     GLOBAL_ACTIONS
         .iter()
@@ -118,6 +125,7 @@ pub fn global_chords(bindings: &KeyBindings) -> Vec<(KeyChord, Action)> {
 /// (`HotkeyStatus::follows_changes`). The loops call it every frame; with
 /// nothing changed it is a comparison of a few chords, and nothing at all
 /// without a grab.
+#[cfg(feature = "desktop")]
 pub fn follow(bindings: &KeyBindings) {
     #[cfg(unix)]
     if x11_grab::serving() {
@@ -130,7 +138,7 @@ pub fn follow(bindings: &KeyBindings) {
 /// Try to register the user's globally-bound chords (Windows). Returns `None`
 /// when no chord could be registered — callers treat that as a soft
 /// failure: the app remains fully usable through tray + ⚙ button.
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub fn register(
     proxy: EventLoopProxy<AnimaEvent>,
     bindings: &KeyBindings,
@@ -201,14 +209,14 @@ pub fn register(
 /// `(Modifiers, Code)` pair. Returns `None` for keys that aren't
 /// representable in the global-hotkey vocabulary (numeric digits, IME,
 /// etc.) — the registration path skips those.
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 fn chord_to_global_hotkey(chord: KeyChord) -> Option<HotKey> {
     let mods = mods_to_global(chord.mods);
     let code = keycode_to_global_code(chord.key)?;
     Some(HotKey::new(Some(mods), code))
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 fn mods_to_global(mask: ModifierMask) -> Modifiers {
     let mut m = Modifiers::empty();
     if mask.ctrl() {
@@ -226,7 +234,7 @@ fn mods_to_global(mask: ModifierMask) -> Modifiers {
     m
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 fn keycode_to_global_code(key: KeyCode) -> Option<Code> {
     Some(match key {
         KeyCode::Letter(c) => match c {
@@ -316,7 +324,7 @@ fn keycode_to_global_code(key: KeyCode) -> Option<Code> {
     })
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, windows, feature = "desktop"))]
 mod win_tests {
     use super::*;
 

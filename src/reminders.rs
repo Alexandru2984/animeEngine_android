@@ -313,6 +313,7 @@ pub fn deliver(
         } else {
             None
         };
+        #[cfg(feature = "desktop")]
         if notify {
             // Under the name of who says it — or would, were they in
             // sight — so a `{name}` in it reads as it does in the bubble.
@@ -546,6 +547,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "desktop")]
     fn out_of_sight_it_waits_unless_it_can_notify() {
         let mut scene = Scene::from_config(&crate::config::AppConfig::default());
         let r = every("water", 1);
@@ -715,6 +717,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "desktop")]
     fn focusing_holds_them_back_notifications_too() {
         let mut scene = Scene::from_config(&crate::config::AppConfig::default());
         let r = every("focus-held water", 1);
@@ -762,6 +765,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "desktop")]
     fn a_notification_goes_under_the_speakers_name() {
         let mut scene = Scene::from_config(&crate::config::AppConfig::default());
         let r = every("Water, {name}?", 1);

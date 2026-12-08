@@ -18,6 +18,7 @@
 //! module deliberately stays state-free so the timing curves can be
 //! unit-tested without an egui context.
 
+#[cfg(feature = "desktop")]
 use egui::Color32;
 use serde::{Deserialize, Serialize};
 
@@ -45,6 +46,7 @@ pub fn ease_in_quad(t: f32) -> f32 {
 /// clamped to `[0, 1]`. Mirrors `theme::mix` but lives here so anim
 /// callers don't have to depend on the theme module just for one
 /// helper.
+#[cfg(feature = "desktop")]
 pub fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     let lerp_u8 = |x: u8, y: u8| -> u8 {
@@ -267,6 +269,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "desktop")]
     fn lerp_endpoints() {
         let a = Color32::from_rgb(0, 0, 0);
         let b = Color32::from_rgb(255, 255, 255);

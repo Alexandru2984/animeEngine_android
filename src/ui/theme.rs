@@ -12,12 +12,14 @@
 //! should be replaced by references into the constants exported here.
 //! If you find yourself reaching for a literal, add a token first.
 
+#[cfg(feature = "desktop")]
 use egui::{
     style::{Selection, Spacing, WidgetVisuals, Widgets},
     Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, Style, TextStyle, Vec2,
     Visuals,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "desktop")]
 use std::collections::BTreeMap;
 
 // ─── spacing tokens (px) — §3 of the design system ─────────────────────
@@ -46,6 +48,7 @@ pub const FONT_CODE: f32 = 12.0;
 /// Named text style for `h2`. egui ships `Heading` (we map to `h1`),
 /// `Body`, `Small`, and `Monospace` out of the box; for `h2` we register
 /// a custom name so callers can do `RichText::new("…").text_style(h2())`.
+#[cfg(feature = "desktop")]
 pub fn h2() -> TextStyle {
     TextStyle::Name("H2".into())
 }
@@ -53,6 +56,7 @@ pub fn h2() -> TextStyle {
 /// Named text style for captions / helper text. Alias of `Small` in
 /// size but kept separate so we can colour it `fg.secondary` by default
 /// without affecting the stock `Small` style.
+#[cfg(feature = "desktop")]
 pub fn caption() -> TextStyle {
     TextStyle::Name("Caption".into())
 }
@@ -117,6 +121,7 @@ impl Theme {
         matches!(self, Theme::DarkHighContrast | Theme::LightHighContrast)
     }
 
+    #[cfg(feature = "desktop")]
     pub fn palette(self) -> Palette {
         match self {
             Theme::Dark => Palette::dark(),
@@ -134,6 +139,7 @@ impl Theme {
 ///
 /// Matches docs/design-system.md §1 token-for-token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(feature = "desktop")]
 pub struct Palette {
     // backgrounds
     pub bg_base: Color32,
@@ -167,6 +173,7 @@ pub struct Palette {
     pub is_dark: bool,
 }
 
+#[cfg(feature = "desktop")]
 impl Palette {
     pub fn dark() -> Self {
         Self {
@@ -310,6 +317,7 @@ impl Palette {
 /// once and replaces it). Idempotent — calling on every frame is fine,
 /// but for clarity the caller should only invoke this when the theme
 /// actually changed.
+#[cfg(feature = "desktop")]
 pub fn apply(ctx: &egui::Context, theme: Theme) {
     let palette = theme.palette();
     let mut style: Style = (*ctx.style()).clone();
@@ -324,6 +332,7 @@ pub fn apply(ctx: &egui::Context, theme: Theme) {
 
 /// The palette stashed by the last [`apply`]. Falls back to the dark
 /// palette before the first apply (one frame at startup, at most).
+#[cfg(feature = "desktop")]
 pub fn palette_of(ctx: &egui::Context) -> Palette {
     ctx.data(|d| d.get_temp(egui::Id::new("anima.theme.palette")))
         .unwrap_or_else(Palette::dark)
@@ -331,6 +340,7 @@ pub fn palette_of(ctx: &egui::Context) -> Palette {
 
 /// Apply a palette to a `Style` in place. Split out from [`apply`] so
 /// unit tests can inspect the result without an egui context.
+#[cfg(feature = "desktop")]
 fn apply_to_style(style: &mut Style, p: &Palette, high_contrast: bool) {
     apply_visuals(&mut style.visuals, p, high_contrast);
     apply_text_styles(&mut style.text_styles);
@@ -341,6 +351,7 @@ fn apply_to_style(style: &mut Style, p: &Palette, high_contrast: bool) {
     style.animation_time = if high_contrast { 0.0 } else { 0.12 };
 }
 
+#[cfg(feature = "desktop")]
 fn apply_visuals(v: &mut Visuals, p: &Palette, high_contrast: bool) {
     v.dark_mode = p.is_dark;
     v.override_text_color = Some(p.fg_primary);
@@ -383,6 +394,7 @@ fn apply_visuals(v: &mut Visuals, p: &Palette, high_contrast: bool) {
     v.widgets = build_widgets(p, high_contrast);
 }
 
+#[cfg(feature = "desktop")]
 fn build_widgets(p: &Palette, high_contrast: bool) -> Widgets {
     let radius = CornerRadius::same(RADIUS_MD);
     // High-contrast users get a thicker focus ring (3 px vs 2 px),
@@ -439,6 +451,7 @@ fn build_widgets(p: &Palette, high_contrast: bool) -> Widgets {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn apply_text_styles(map: &mut BTreeMap<TextStyle, FontId>) {
     let prop = FontFamily::Proportional;
     let mono = FontFamily::Monospace;
@@ -456,6 +469,7 @@ fn apply_text_styles(map: &mut BTreeMap<TextStyle, FontId>) {
     map.insert(caption(), FontId::new(FONT_CAPTION, prop));
 }
 
+#[cfg(feature = "desktop")]
 fn apply_spacing(s: &mut Spacing) {
     s.item_spacing = Vec2::new(SPACE_M, SPACE_M);
     s.button_padding = Vec2::new(SPACE_M, SPACE_S);
@@ -472,6 +486,7 @@ fn apply_spacing(s: &mut Spacing) {
 /// Linear interpolation between two `Color32`s in straight-alpha sRGB
 /// space. Sufficient for hover / active tints where mathematical purity
 /// matters less than coherent perception. `t` is clamped to `[0, 1]`.
+#[cfg(feature = "desktop")]
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     let lerp = |x: u8, y: u8| -> u8 {
@@ -490,7 +505,7 @@ pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 /// WCAG 2.1 relative luminance for an sRGB triple. Used by the contrast
 /// audit in tests below; will be reused in A.9's automated contrast
 /// regression test.
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 fn relative_luminance(c: Color32) -> f64 {
     let linear = |chan: u8| -> f64 {
         let v = chan as f64 / 255.0;
@@ -505,7 +520,7 @@ fn relative_luminance(c: Color32) -> f64 {
 
 /// WCAG 2.1 contrast ratio between two colours. Range `[1.0, 21.0]`.
 /// AA body text requires ≥ 4.5; large text or UI components ≥ 3.0.
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 pub fn contrast_ratio(a: Color32, b: Color32) -> f64 {
     let la = relative_luminance(a);
     let lb = relative_luminance(b);
@@ -515,7 +530,7 @@ pub fn contrast_ratio(a: Color32, b: Color32) -> f64 {
 
 // ─── tests ────────────────────────────────────────────────────────────
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 mod tests {
     use super::*;
 

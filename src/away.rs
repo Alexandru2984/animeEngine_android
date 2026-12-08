@@ -24,8 +24,10 @@
 //! tell it what to watch through [`configure`] — two process-wide atomics,
 //! as there is only ever one watch.
 
+#[cfg(feature = "desktop")]
 use crate::event::{AnimaEvent, EventSink};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(feature = "desktop")]
 use std::time::Duration;
 
 /// The idle times offered, in minutes; 0 is never.
@@ -122,13 +124,16 @@ pub fn stillness(
 }
 
 /// How often the thread looks.
+#[cfg(feature = "desktop")]
 const TICK: Duration = Duration::from_secs(1);
 /// The battery changes slowly; look every this many ticks.
+#[cfg(feature = "desktop")]
 const BATTERY_EVERY: u32 = 10;
 
 /// Watch the idle time (with `watch_idle`, the X11 path) and the battery,
 /// sending [`AnimaEvent::Away`], [`AnimaEvent::OnBattery`] and — once the
 /// idle source is known — [`AnimaEvent::IdleSource`] when they change.
+#[cfg(feature = "desktop")]
 pub fn spawn_watch(sink: EventSink, watch_idle: bool) {
     let spawned = std::thread::Builder::new()
         .name("anima-away".into())
@@ -185,6 +190,7 @@ pub fn spawn_watch(sink: EventSink, watch_idle: bool) {
 }
 
 /// Where the X11 path reads how long the user has been idle.
+#[cfg(feature = "desktop")]
 enum IdleSource {
     /// MIT-SCREEN-SAVER on a real X server.
     #[cfg(unix)]
@@ -201,6 +207,7 @@ enum IdleSource {
     None,
 }
 
+#[cfg(feature = "desktop")]
 impl IdleSource {
     fn open() -> Self {
         #[cfg(unix)]
@@ -292,7 +299,7 @@ impl IdleSource {
 /// seat has had no input for the time set, as the native path does
 /// (`wayland::layer_window::idle`). The compositor honours idle
 /// inhibitors, so a video playing keeps the characters going there too.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 mod wayland_idle {
     use wayland_client::globals::{registry_queue_init, GlobalListContents};
     use wayland_client::protocol::{wl_registry, wl_seat::WlSeat};
@@ -429,7 +436,7 @@ mod wayland_idle {
 
 /// Whether the X server is XWayland, which advertises an extension by
 /// that name.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 fn is_xwayland(conn: &impl x11rb::connection::RequestConnection) -> bool {
     conn.extension_information("XWAYLAND")
         .ok()
@@ -438,11 +445,13 @@ fn is_xwayland(conn: &impl x11rb::connection::RequestConnection) -> bool {
 }
 
 /// UPower on the system bus.
+#[cfg(feature = "desktop")]
 struct Battery {
     #[cfg(unix)]
     conn: Option<zbus::Connection>,
 }
 
+#[cfg(feature = "desktop")]
 impl Battery {
     fn open() -> Self {
         Self {

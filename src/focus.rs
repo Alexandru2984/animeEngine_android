@@ -246,6 +246,7 @@ pub fn say_news(
         return false;
     };
     let text = line(news);
+    #[cfg(feature = "desktop")]
     if notify {
         crate::notify::send(&crate::i18n::t("scene-focus-header"), &text);
     }

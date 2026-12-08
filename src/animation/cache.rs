@@ -74,7 +74,7 @@ fn cache_root() -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
-    let dirs = directories::ProjectDirs::from("", "", "animaEngine")?;
+    let dirs = crate::util::app_dirs()?;
     Some(dirs.cache_dir().join("textures"))
 }
 

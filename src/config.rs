@@ -254,7 +254,7 @@ impl AppConfig {
     /// Where the config lives for the app (not for its unit tests).
     #[cfg(not(test))]
     fn user_config_path() -> PathBuf {
-        if let Some(proj_dirs) = directories::ProjectDirs::from("", "", "animaEngine") {
+        if let Some(proj_dirs) = crate::util::app_dirs() {
             return proj_dirs.config_dir().to_path_buf().join("config.toml");
         }
         // Fallback when XDG resolution fails (minimal containers, broken

@@ -183,6 +183,7 @@ pub fn select_with_its_group(scene: &Scene, selection: &mut SelectionState, idx:
 /// reader: its menu showed there with its first item focused, and neither
 /// Tab, Enter nor Orca could reach it. A menu opened with the mouse still
 /// opens by the character. egui keeps the whole menu on screen.
+#[cfg(feature = "desktop")]
 pub fn keyboard_menu_at(at: egui::Pos2, size: egui::Vec2) -> egui::Pos2 {
     let inside = |v: f32, max: f32| {
         if v.is_finite() {
@@ -315,7 +316,7 @@ pub fn touched(scene: &Scene, (l, t, r, b): (f32, f32, f32, f32)) -> Vec<usize> 
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 mod keyboard_menu_tests {
     use super::keyboard_menu_at;
 

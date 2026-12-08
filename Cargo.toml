@@ -68,7 +68,34 @@ assets = [
 ]
 
 [features]
-default = ["video", "audio"]
+default = ["desktop", "video", "audio"]
+# The desktop integration layer: windowing (winit), the egui settings UI,
+# X11 / Wayland / D-Bus / tray / global-shortcut / AT-SPI integration and
+# the Windows equivalents. On by default, so the desktop build is
+# unchanged. Without it the library is the portable engine core (scenes,
+# entities, animation, behavior, physics, scripting, scene files, assets,
+# renderer) that the Android native library builds on — see
+# docs/android/architecture.md. `cargo check --lib --no-default-features`
+# keeps that boundary compiler-checked.
+desktop = [
+    "dep:winit",
+    "dep:egui",
+    "dep:egui-wgpu",
+    "dep:egui-winit",
+    "dep:egui-phosphor",
+    "dep:async-io",
+    "dep:futures-lite",
+    "dep:x11rb",
+    "dep:ksni",
+    "dep:zbus",
+    "dep:wayland-client",
+    "dep:wayland-protocols",
+    "dep:wayland-protocols-wlr",
+    "dep:smithay-client-toolkit",
+    "dep:xkbcommon-dl",
+    "dep:accesskit_unix",
+    "dep:global-hotkey",
+]
 # H.264 / MP4 video support via the `openh264` C decoder. On by default;
 # build with `--no-default-features` to drop the only in-process C
 # dependency — the largest native memory-safety attack surface. A build
@@ -90,7 +117,7 @@ audio = ["dep:rodio"]
 libc = "0.2"
 
 # Windowing
-winit = { version = "0.30", features = ["x11", "wayland"] }
+winit = { version = "0.30", features = ["x11", "wayland"], optional = true }
 
 raw-window-handle = "0.6"
 
@@ -99,18 +126,18 @@ wgpu = "24"
 bytemuck = { version = "1", features = ["derive"] }
 
 # Immediate-mode UI (settings panel, context menus)
-egui = "0.31"
-egui-wgpu = "0.31"
-egui-winit = { version = "0.31", default-features = false, features = ["wayland", "x11", "accesskit"] }
+egui = { version = "0.31", optional = true }
+egui-wgpu = { version = "0.31", optional = true }
+egui-winit = { version = "0.31", default-features = false, features = ["wayland", "x11", "accesskit"], optional = true }
 
-async-io = "2"
+async-io = { version = "2", optional = true }
 # Stream combinators for zbus signal streams (portal Activated /
 # Deactivated). Already transitive via async-io / accesskit; promoted
 # to a direct dependency for the GlobalShortcuts portal client.
-futures-lite = "2"
+futures-lite = { version = "2", optional = true }
 
 # NOTE: x11rb, ksni, zbus, wayland-client and smithay-client-toolkit are
-# Linux/BSD-only and now live in the `[target.'cfg(unix)'.dependencies]`
+# Linux/BSD-only and now live in the desktop `[target.'cfg(...)'.dependencies]`
 # section below (cross-platform port, C2).
 
 # Image loading
@@ -153,7 +180,7 @@ thiserror = "1"
 
 # Async for wgpu
 pollster = "0.4"
-egui-phosphor = "0.9"
+egui-phosphor = { version = "0.9", optional = true }
 fluent = "0.17.0"
 unic-langid = "0.9.6"
 # `no_closure`: a capturing closure carries its captures as curried
@@ -187,28 +214,30 @@ rodio = { version = "0.22.2", optional = true, default-features = false, feature
 # loop (no mingw/openh264 cross-compile on the Linux dev box). NOTE:
 # cfg(unix) also matches macOS, where X11/Wayland don't apply; macOS
 # (parked) will need a narrower any(linux, *bsd) gate or its own backend.
-[target.'cfg(unix)'.dependencies]
+# Android is `cfg(unix)` too, but has none of this desktop stack: the
+# gate names the desktop unixes by excluding it (Android port).
+[target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
 # `xkb`: a held global shortcut fires once (`hotkeys::x11_grab`).
-x11rb = { version = "0.13", features = ["shape", "screensaver", "xkb"] }
-ksni = { version = "0.3", default-features = false, features = ["async-io"] }
-zbus = { version = "5", default-features = false, features = ["async-io"] }
-wayland-client = "0.31"
+x11rb = { version = "0.13", features = ["shape", "screensaver", "xkb"], optional = true }
+ksni = { version = "0.3", default-features = false, features = ["async-io"], optional = true }
+zbus = { version = "5", default-features = false, features = ["async-io"], optional = true }
+wayland-client = { version = "0.31", optional = true }
 # text-input-v3, for input methods on the native Wayland path. Already
 # in the tree through winit and sctk, with the `unstable` set enabled.
-wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"], optional = true }
 # wlr-foreign-toplevel-management, to step aside while another window is
 # full screen (src/fullscreen.rs). Already in the tree through sctk's
 # layer shell, at this version.
-wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-smithay-client-toolkit = { version = "0.19", default-features = false, features = ["xkbcommon"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"], optional = true }
+smithay-client-toolkit = { version = "0.19", default-features = false, features = ["xkbcommon"], optional = true }
 # Already linked through winit, at the same version: used only to check,
 # before the X11 event loop starts, that libxkbcommon-x11 can be loaded —
 # winit panics when it cannot. See `run_winit_path` in src/main.rs.
-xkbcommon-dl = { version = "0.4", features = ["x11"] }
+xkbcommon-dl = { version = "0.4", features = ["x11"], optional = true }
 # Screen readers: publishes egui's AccessKit tree on AT-SPI, on both
 # backends (src/a11y.rs). Already in the tree through egui-winit's
 # `accesskit` feature, at this version.
-accesskit_unix = "0.13"
+accesskit_unix = { version = "0.13", optional = true }
 
 # ── Windows overlay integration (cross-platform port, C4) ────────────
 # Click-through (WS_EX_LAYERED | WS_EX_TRANSPARENT), the topmost
@@ -221,7 +250,7 @@ accesskit_unix = "0.13"
 [target.'cfg(windows)'.dependencies]
 # Global hotkeys on Windows (`RegisterHotKey`). On unix they are grabbed
 # on X11 by `hotkeys::x11_grab`, which waits where this crate polled.
-global-hotkey = "0.8"
+global-hotkey = { version = "0.8", optional = true }
 windows-sys = { version = "0.52", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -244,6 +273,7 @@ bench = false
 name = "anima_engine"
 path = "src/main.rs"
 bench = false
+required-features = ["desktop"]
 
 [dev-dependencies]
 # Benchmarks only (benches/engine.rs). Slim feature set: no plotters

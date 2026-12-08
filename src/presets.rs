@@ -23,6 +23,7 @@ use crate::config::{AssetType, CharacterConfig};
 use crate::constants::MAX_ENTITIES;
 use crate::i18n::t;
 use crate::scene::Scene;
+#[cfg(feature = "desktop")]
 use crate::ui::icons;
 
 /// Identifier for a curated preset. Stable across versions — UI code
@@ -60,6 +61,7 @@ pub struct Preset {
     pub name: String,
     pub description: String,
     /// Phosphor glyph (single character); painted alongside the name.
+    #[cfg(feature = "desktop")]
     pub icon: &'static str,
     pub characters: Vec<CharacterConfig>,
 }
@@ -238,6 +240,7 @@ fn cozy_companion() -> Preset {
         id: PresetId::CozyCompanion,
         name: t("preset-cozy-companion"),
         description: t("preset-cozy-companion-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::GHOST,
         characters: vec![CharacterConfig {
             opacity: 0.9,
@@ -266,6 +269,7 @@ fn productivity_zen() -> Preset {
         id: PresetId::ProductivityZen,
         name: t("preset-productivity-zen"),
         description: t("preset-productivity-zen-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::HEART,
         characters: vec![
             CharacterConfig {
@@ -304,6 +308,7 @@ fn halloween_party() -> Preset {
         id: PresetId::HalloweenParty,
         name: t("preset-halloween-party"),
         description: t("preset-halloween-party-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::FLAME,
         characters: vec![
             CharacterConfig {
@@ -371,6 +376,7 @@ fn birthday_confetti() -> Preset {
         id: PresetId::BirthdayConfetti,
         name: t("preset-birthday-confetti"),
         description: t("preset-birthday-confetti-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::CONFETTI,
         characters: vec![
             make("heart_1", "heart", 300.0, 100.0, 0.5),
@@ -388,6 +394,7 @@ fn studio_session() -> Preset {
         id: PresetId::StudioSession,
         name: t("preset-studio-session"),
         description: t("preset-studio-session-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::SPARKLE,
         characters: vec![
             demo_character(
@@ -446,6 +453,7 @@ fn meadow_friends() -> Preset {
         id: PresetId::MeadowFriends,
         name: t("preset-meadow-friends"),
         description: t("preset-meadow-friends-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::FLOWER,
         characters: vec![
             demo_character(
@@ -503,6 +511,7 @@ fn cursor_follower() -> Preset {
         id: PresetId::CursorFollower,
         name: t("preset-cursor-follower"),
         description: t("preset-cursor-follower-about"),
+        #[cfg(feature = "desktop")]
         icon: icons::CURSOR,
         characters: vec![CharacterConfig {
             scale: 0.8,

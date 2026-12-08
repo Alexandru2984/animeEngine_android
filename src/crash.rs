@@ -44,7 +44,7 @@ fn slot() -> &'static Mutex<Option<AppConfig>> {
 /// Location of the crash-recovery snapshot on disk. `None` only when
 /// XDG dirs are unavailable (extremely rare on a graphical Linux box).
 pub fn recovery_path() -> Option<PathBuf> {
-    let dirs = directories::ProjectDirs::from("", "", "animaEngine")?;
+    let dirs = crate::util::app_dirs()?;
     Some(dirs.cache_dir().join("crash-recovery.toml"))
 }
 
@@ -122,7 +122,7 @@ pub fn install_panic_hook() {
 
 /// Directory holding crash reports + the notification marker.
 pub fn reports_dir() -> Option<PathBuf> {
-    let dirs = directories::ProjectDirs::from("", "", "animaEngine")?;
+    let dirs = crate::util::app_dirs()?;
     Some(dirs.cache_dir().join("crashes"))
 }
 

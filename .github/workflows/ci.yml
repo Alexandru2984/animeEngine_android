@@ -109,9 +109,9 @@ jobs:
       # The crates' licences every package ships, as Cargo.lock now has
       # them: a crate added or bumped without them fails here.
       - run: python3 scripts/third-party-licenses.py --check
-      # Keep the openh264-free (`--no-default-features`) build lint-clean so
-      # the `video` feature gate can't bit-rot.
-      - run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+      # Keep the openh264-free (`--no-default-features --features desktop`)
+      # build lint-clean so the `video` feature gate can't bit-rot.
+      - run: cargo clippy --locked --no-default-features --features desktop --all-targets -- -D warnings
 
   cross:
     # The Windows and FreeBSD ports are compiled nowhere else — no runner
@@ -147,11 +147,11 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           key: ${{ matrix.target }}
-      - run: cargo clippy --locked --target "$TARGET" --no-default-features --all-targets -- -D warnings
-      - run: cargo clippy --locked --target "$TARGET" --no-default-features --features audio --all-targets -- -D warnings
+      - run: cargo clippy --locked --target "$TARGET" --no-default-features --features desktop --all-targets -- -D warnings
+      - run: cargo clippy --locked --target "$TARGET" --no-default-features --features desktop,audio --all-targets -- -D warnings
       # Docs too: a link to a unix-only item broke the Windows build of
       # them, and the Linux `doc` job cannot see that.
-      - run: cargo doc --locked --target "$TARGET" --no-default-features --no-deps --document-private-items
+      - run: cargo doc --locked --target "$TARGET" --no-default-features --features desktop --no-deps --document-private-items
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -202,7 +202,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           key: windows-wine
-      - run: cargo test --locked --target x86_64-pc-windows-gnu --no-default-features --features audio --lib
+      - run: cargo test --locked --target x86_64-pc-windows-gnu --no-default-features --features desktop,audio --lib
         env:
           WINEPREFIX: ${{ runner.temp }}/wine
 

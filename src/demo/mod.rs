@@ -63,7 +63,7 @@ use std::path::{Path, PathBuf};
 /// Where the demo characters' pictures are made: `demo/` in the app's data
 /// directory (`~/.local/share/animaengine/demo`).
 pub fn dir() -> PathBuf {
-    match directories::ProjectDirs::from("", "", "animaEngine") {
+    match crate::util::app_dirs() {
         Some(dirs) => dirs.data_dir().join("demo"),
         None => crate::util::fallback_scoped_dir("").join("demo"),
     }

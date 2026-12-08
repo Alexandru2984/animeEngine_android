@@ -24,6 +24,7 @@ use crate::entity::Entity;
 use crate::error::{AnimaError, Result};
 use bytemuck;
 use std::collections::HashMap;
+#[cfg(feature = "desktop")]
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
@@ -1427,6 +1428,7 @@ impl SurfaceState {
 impl WgpuRenderer {
     /// Initialize the wgpu renderer with the given window (winit path).
     #[tracing::instrument(skip(window))]
+    #[cfg(feature = "desktop")]
     pub fn new(window: Arc<winit::window::Window>) -> Result<Self> {
         let size = window.inner_size();
         let window_width = size.width.max(1);
@@ -1514,7 +1516,7 @@ impl WgpuRenderer {
     }
 
     /// The `HWND` behind a winit window, for the layered presentation path.
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop"))]
     fn win_hwnd(window: &winit::window::Window) -> Option<isize> {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         match window.window_handle().ok()?.as_raw() {

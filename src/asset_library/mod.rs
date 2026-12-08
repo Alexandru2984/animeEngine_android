@@ -733,14 +733,14 @@ pub(crate) fn data_dir() -> PathBuf {
 }
 
 fn xdg_data_dir() -> PathBuf {
-    if let Some(dirs) = directories::ProjectDirs::from("", "", "animaEngine") {
+    if let Some(dirs) = crate::util::app_dirs() {
         return dirs.data_dir().to_path_buf();
     }
     crate::util::fallback_scoped_dir("")
 }
 
 fn xdg_cache_dir() -> PathBuf {
-    if let Some(dirs) = directories::ProjectDirs::from("", "", "animaEngine") {
+    if let Some(dirs) = crate::util::app_dirs() {
         return dirs.cache_dir().to_path_buf();
     }
     crate::util::fallback_scoped_dir("-cache")

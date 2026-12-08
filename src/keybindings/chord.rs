@@ -32,6 +32,7 @@ impl KeyChord {
     /// Used by the rebinding UI to capture the chord the user pressed,
     /// and by the native Wayland loop, which reads egui's event list
     /// directly rather than going through winit.
+    #[cfg(feature = "desktop")]
     pub fn from_egui(key: egui::Key, mods: egui::Modifiers) -> Option<Self> {
         Self::from_egui_event(key, None, mods)
     }
@@ -45,6 +46,7 @@ impl KeyChord {
     /// every layout and on both backends. Without the physical key it
     /// degrades to the label alone, which is right on a US layout and
     /// leaves AZERTY's number row unbindable.
+    #[cfg(feature = "desktop")]
     pub fn from_egui_event(
         key: egui::Key,
         physical: Option<egui::Key>,
@@ -58,6 +60,7 @@ impl KeyChord {
     /// Super+Alt+A arrives as Alt+A, and the global shortcuts are on Super
     /// from 1.5 — so the backends say when it is held
     /// (`keys::set_super_held`), and it is added here.
+    #[cfg(feature = "desktop")]
     pub fn from_egui_parts(
         key: egui::Key,
         physical: Option<egui::Key>,

@@ -4,6 +4,66 @@
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Where the app keeps its config, its data and its cache.
+///
+/// XDG's directories (`directories::ProjectDirs`) unless the platform
+/// layer named its own with [`set_app_dirs`]. The Android app does: an
+/// Android process has no `$HOME`, which is all `dirs-sys` reads there,
+/// and its private storage is wherever the system says it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppDirs {
+    config: PathBuf,
+    data: PathBuf,
+    cache: PathBuf,
+}
+
+impl AppDirs {
+    pub fn new(config: PathBuf, data: PathBuf, cache: PathBuf) -> Self {
+        Self {
+            config,
+            data,
+            cache,
+        }
+    }
+
+    pub fn config_dir(&self) -> &Path {
+        &self.config
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data
+    }
+
+    pub fn cache_dir(&self) -> &Path {
+        &self.cache
+    }
+}
+
+static APP_DIRS: OnceLock<AppDirs> = OnceLock::new();
+
+/// Name the app's directories in place of XDG's, before anything reads
+/// one. Only the first call counts — every path the engine has handed out
+/// was made from it — so a second returns whether it named the same ones.
+pub fn set_app_dirs(dirs: AppDirs) -> bool {
+    APP_DIRS.get_or_init(|| dirs.clone()) == &dirs
+}
+
+/// The app's directories: those [`set_app_dirs`] named, else XDG's.
+/// `None` when neither is known (a stripped environment); each caller has
+/// its own fallback.
+pub fn app_dirs() -> Option<AppDirs> {
+    if let Some(dirs) = APP_DIRS.get() {
+        return Some(dirs.clone());
+    }
+    let dirs = directories::ProjectDirs::from("", "", "animaEngine")?;
+    Some(AppDirs::new(
+        dirs.config_dir().to_path_buf(),
+        dirs.data_dir().to_path_buf(),
+        dirs.cache_dir().to_path_buf(),
+    ))
+}
 
 /// True when `path` resolves to a **regular file** — symlinks are
 /// followed, but directories, FIFOs, sockets and devices are rejected.

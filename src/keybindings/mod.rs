@@ -22,6 +22,7 @@ mod action;
 mod bindings;
 mod chord;
 mod keys;
+#[cfg(feature = "desktop")]
 pub mod shared;
 
 pub use action::Action;
@@ -31,7 +32,7 @@ pub use keys::{set_super_held, KeyCode, ModifierMask, NamedKey, SymbolKey};
 
 // ── Tests ──────────────────────────────────────────────────────────────
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 mod tests {
     use super::*;
     use std::collections::{BTreeMap, HashSet};

@@ -22,10 +22,13 @@
 //! brand-new install — populates it with `OnboardingProgress::default()`
 //! (all flags `false`), giving fresh users the full tour.
 
+#[cfg(feature = "desktop")]
 use crate::ui::accessible::AccessibleName;
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "desktop")]
 use crate::ui::icons;
+#[cfg(feature = "desktop")]
 use crate::ui::theme::{self, RADIUS_MD, SPACE_M, SPACE_S, SPACE_XS};
 
 /// Which hints the user has already dismissed. Each new hint adds a
@@ -123,6 +126,7 @@ impl OnboardingProgress {
 /// The layout is intentionally compact: lightbulb icon, body text in
 /// `caption` style, close button on the right. Background uses
 /// `accent.subtle` so the chip reads as a hint, not as a notification.
+#[cfg(feature = "desktop")]
 pub fn hint(ui: &mut egui::Ui, body: &str, seen: &mut bool) -> bool {
     if *seen {
         return false;
@@ -206,6 +210,7 @@ pub fn hint(ui: &mut egui::Ui, body: &str, seen: &mut bool) -> bool {
 /// the app again.
 ///
 /// Returns `true` when `progress.coach_marks` flipped (config dirty).
+#[cfg(feature = "desktop")]
 pub fn coach_marks(
     ctx: &egui::Context,
     progress: &mut OnboardingProgress,
@@ -329,6 +334,7 @@ pub fn coach_marks(
 }
 
 /// The words of the tour's `step` (0–2), the shortcuts in them as bound.
+#[cfg(feature = "desktop")]
 fn step_text(step: u8, show_toggle_button: bool, keys: &crate::keybindings::KeyBindings) -> String {
     use crate::keybindings::Action;
     let mut args = fluent::FluentArgs::new();
@@ -438,6 +444,7 @@ mod tests {
     /// 1.5: a config from 1.4, which knew the tour, keeps knowing it —
     /// mid-tour or done, it is not welcomed on upgrade.
     #[test]
+    #[cfg(feature = "desktop")]
     fn with_the_button_hidden_the_first_step_names_the_shortcut() {
         use crate::keybindings::{Action, KeyBindings, KeyChord};
         crate::i18n::init(Some("en"));

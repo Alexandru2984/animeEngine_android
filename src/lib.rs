@@ -1,30 +1,37 @@
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod a11y;
 pub mod anim;
 pub mod animation;
 pub mod announce;
+#[cfg(feature = "desktop")]
 pub mod app;
 pub mod asset_library;
 pub mod audio;
+#[cfg(feature = "desktop")]
 pub mod autostart;
 pub mod away;
 pub mod bedtime;
 pub mod behavior;
 pub mod bump;
 pub mod chosen_apps;
+#[cfg(feature = "desktop")]
 pub mod clipboard;
 pub mod config;
+#[cfg(feature = "desktop")]
 pub mod config_watch;
 pub mod constants;
 pub mod crash;
 pub mod demo;
+#[cfg(feature = "desktop")]
 pub mod diagnostics;
 pub mod doze;
 pub mod drop_validate;
 pub mod effects;
 pub mod entity;
 pub mod error;
+#[cfg(feature = "desktop")]
 pub mod event;
+#[cfg(feature = "desktop")]
 pub mod file_chooser;
 pub mod focus;
 pub mod fullscreen;
@@ -38,7 +45,9 @@ pub mod input;
 pub mod keybindings;
 pub mod monitor;
 pub mod moods;
+#[cfg(feature = "desktop")]
 pub mod notify;
+#[cfg(feature = "desktop")]
 pub mod outcomes;
 pub mod pacing;
 pub mod perf;
@@ -46,11 +55,11 @@ pub mod phrases;
 pub mod physics;
 pub mod placeholders;
 pub mod platforms;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod portal;
 pub mod presets;
 // Logout, Ctrl+C and a closed terminal quit as the tray's Quit does.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod quit_signal;
 pub mod reminders;
 pub mod renderer;
@@ -67,30 +76,33 @@ pub mod sysload;
 // wayland-client, target-gated in Cargo.toml). The Windows equivalents —
 // a named mutex and Shell_NotifyIcon — are `win_instance` and `win_tray`;
 // both trays render the one menu in `tray_menu`.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod single_instance;
 pub mod snooze;
 pub mod soak;
 pub mod sounds;
 pub mod speech;
+#[cfg(feature = "desktop")]
 pub mod system_clipboard;
 pub mod tag;
 pub mod tap;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod tray;
+#[cfg(feature = "desktop")]
 pub mod tray_menu;
 pub mod ui;
 pub mod undo;
 pub mod util;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod wayland;
 pub mod welcome;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub mod win_instance;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub mod win_tray;
+#[cfg(feature = "desktop")]
 pub mod window;
-#[cfg(unix)]
+#[cfg(all(unix, feature = "desktop"))]
 pub mod x11_clipboard;
 
 pub use error::{AnimaError, Result};
