@@ -209,6 +209,8 @@ dependencies = [
  "jni 0.21.1",
  "ndk",
  "raw-window-handle",
+ "serde",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
  "wgpu",

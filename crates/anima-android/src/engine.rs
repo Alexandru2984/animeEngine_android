@@ -11,16 +11,26 @@ use std::time::Instant;
 
 use anima_engine::audio::AudioHost;
 use anima_engine::config::AppConfig;
+use anima_engine::input::drag::DragController;
+use anima_engine::input::multi;
+use anima_engine::input::selection::SelectionState;
 use anima_engine::monitor::DesktopBounds;
 use anima_engine::renderer::wgpu_renderer::{EditMarks, WgpuRenderer};
 use anima_engine::scene::Scene;
 use anima_engine::scripting::{ScriptContext, ScriptHost};
+use anima_engine::undo::UndoHistory;
 
 /// How many frames in a row may find the surface lost or outdated before
 /// the renderer is built again from the window; and how many rebuilds
 /// before giving up, rather than spin on a device that is gone.
 const LOSSES_BEFORE_REBUILD: u32 = 3;
 const MAX_REBUILDS: u32 = 2;
+
+/// The largest stage side, in scene units: far past any screen.
+const MAX_STAGE: f32 = 16_384.0;
+
+/// How far, in scene units, a finger may wander and still have tapped.
+const TAP_RADIUS: f32 = 8.0;
 
 /// What drives a pointer: a finger going down, moving, or lifting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,9 +61,10 @@ struct View {
     renderer: WgpuRenderer,
     #[cfg(target_os = "android")]
     window: ndk::native_window::NativeWindow,
-    /// Its size in scene units (pixels over the density).
-    units: (u32, u32),
+    /// The surface's size in pixels, and how the scene is laid on it.
+    pixels: (u32, u32),
     density: f32,
+    layout: Layout,
     /// The last frame drawn, so an unchanged scene is not drawn again.
     last_frame: Option<u64>,
     losses: u32,
@@ -61,17 +72,73 @@ struct View {
 }
 
 pub struct Engine {
-    config: AppConfig,
-    scene: Scene,
+    pub(crate) config: AppConfig,
+    pub(crate) scene: Scene,
     scripts: ScriptHost,
     audio: AudioHost,
-    library_root: Option<PathBuf>,
+    pub(crate) library_root: Option<PathBuf>,
     view: Option<View>,
     running: bool,
     /// Where the finger is, in scene units, while it is down: what a
     /// cursor-following character follows here.
     pointer: Option<(f32, f32)>,
     frames_drawn: u64,
+    /// The editor's: what is selected, a character being dragged, and the
+    /// steps to undo — the desktop's own, fed by touch.
+    pub(crate) selection: SelectionState,
+    drag: DragController,
+    pub(crate) undo: UndoHistory,
+    /// Whether the selection is marked on the scene: the editor is open.
+    pub(crate) editing: bool,
+    /// The space the scene is laid out in, in scene units — the phone's
+    /// screen — when the view only shows it, scaled: an in-app preview.
+    /// Without one, the scene is the view's size: a wallpaper, the
+    /// floating characters.
+    stage: Option<(f32, f32)>,
+}
+
+/// How a scene is drawn on a surface: `units` is the surface's size in
+/// scene units, `scale` the pixels a unit, `origin` the scene point at its
+/// top left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Layout {
+    units: (u32, u32),
+    scale: f32,
+    origin: (f32, f32),
+}
+
+impl Layout {
+    /// A surface of `pixels`, at `density` pixels a unit, showing `stage`
+    /// whole and centred if there is one — else as many units as fit.
+    fn of(pixels: (u32, u32), density: f32, stage: Option<(f32, f32)>) -> Self {
+        let (w, h) = (pixels.0.max(1) as f32, pixels.1.max(1) as f32);
+        let Some((sw, sh)) = stage else {
+            return Self {
+                units: to_units(pixels.0, pixels.1, density),
+                scale: density,
+                origin: (0.0, 0.0),
+            };
+        };
+        let scale = (w / sw).min(h / sh);
+        let units = (
+            ((w / scale).ceil() as u32).max(1),
+            ((h / scale).ceil() as u32).max(1),
+        );
+        let origin = (-(units.0 as f32 - sw) / 2.0, -(units.1 as f32 - sh) / 2.0);
+        Self {
+            units,
+            scale,
+            origin,
+        }
+    }
+
+    /// The scene point under the pixel `x`,`y`.
+    fn to_scene(self, x: f32, y: f32) -> (f32, f32) {
+        (
+            x / self.scale + self.origin.0,
+            y / self.scale + self.origin.1,
+        )
+    }
 }
 
 impl Engine {
@@ -85,7 +152,8 @@ impl Engine {
                 tracing::warn!("Could not save the named demo characters: {e}");
             }
         }
-        let scene = Scene::from_config(&config);
+        let mut scene = Scene::from_config(&config);
+        apply_settings(&mut scene, &config);
         let library_root = anima_engine::asset_library::ensure_asset_root();
         if let Some(root) = &library_root {
             anima_engine::sounds::set_root(root);
@@ -105,6 +173,55 @@ impl Engine {
             running: true,
             pointer: None,
             frames_drawn: 0,
+            selection: SelectionState::new(),
+            drag: DragController::new(),
+            undo: UndoHistory::default(),
+            editing: false,
+            stage: None,
+        }
+    }
+
+    /// Write what the scene holds to the config, as the desktop does when
+    /// an edit settles.
+    pub(crate) fn save(&mut self) -> Result<(), String> {
+        self.config.take_scene(&self.scene);
+        self.config
+            .save()
+            .map_err(|e| format!("the scene could not be saved: {e}"))
+    }
+
+    /// Close the edit in progress, if any, and save it.
+    pub(crate) fn flush(&mut self) {
+        if self.undo.finish(&self.scene) {
+            if let Err(e) = self.save() {
+                tracing::warn!("{e}");
+            }
+        }
+    }
+
+    /// The space the characters move in, in scene units: the stage, or
+    /// the view. None before either is known.
+    pub(crate) fn scene_size(&self) -> Option<(f32, f32)> {
+        self.stage.or_else(|| {
+            self.view
+                .as_ref()
+                .map(|v| (v.layout.units.0 as f32, v.layout.units.1 as f32))
+        })
+    }
+
+    /// Lay the scene out on a `width`×`height` stage, in scene units, and
+    /// show it scaled to the view. The characters are moved onto it if
+    /// they were off it.
+    pub fn set_stage(&mut self, width: f32, height: f32) {
+        let sane = |v: f32| v.is_finite() && (1.0..=MAX_STAGE).contains(&v);
+        if !sane(width) || !sane(height) {
+            return;
+        }
+        self.stage = Some((width, height));
+        self.fit();
+        if let Some(view) = self.view.as_mut() {
+            let pixels = view.pixels;
+            self.resize(pixels.0, pixels.1);
         }
     }
 
@@ -122,6 +239,9 @@ impl Engine {
     /// on. A held scene neither ticks nor draws; when it goes on, the first
     /// tick's step is clamped by the scene, so nothing jumps.
     pub fn set_running(&mut self, running: bool) {
+        if !running {
+            self.flush();
+        }
         self.running = running;
         self.scene.set_suspended(!running);
     }
@@ -138,35 +258,40 @@ impl Engine {
     ) -> Result<(), String> {
         self.view = None;
         let density = sane_density(density);
-        let units = to_units(width, height, density);
-        let renderer = build_renderer(&window, units, density)?;
+        let layout = Layout::of((width, height), density, self.stage);
+        let renderer = build_renderer(&window, layout)?;
         let info = renderer.shared.adapter.get_info();
         tracing::info!(
-            "Surface attached: {width}x{height} px, {}x{} units, {:?} on {}",
-            units.0,
-            units.1,
+            "Surface attached: {width}x{height} px, {}x{} units at {:.3} px each, {:?} on {}",
+            layout.units.0,
+            layout.units.1,
+            layout.scale,
             info.backend,
             info.name
         );
         anima_engine::entity::set_detail_scale(density);
         self.scene.sharpen(anima_engine::entity::picture_cap());
-        self.fit(units);
         self.mark_all_dirty();
         self.view = Some(View {
             renderer,
             window,
-            units,
+            pixels: (width, height),
             density,
+            layout,
             last_frame: None,
             losses: 0,
             rebuilds: 0,
         });
+        if self.stage.is_none() {
+            self.fit();
+        }
         Ok(())
     }
 
     /// Stop drawing on the surface: the renderer and its wgpu surface go,
     /// then the native window is released. The scene stays.
     pub fn detach(&mut self) {
+        self.flush();
         if self.view.take().is_some() {
             tracing::info!("Surface detached");
         }
@@ -174,52 +299,126 @@ impl Engine {
 
     /// The surface is now `width`×`height` pixels.
     pub fn resize(&mut self, width: u32, height: u32) {
+        let stage = self.stage;
         let Some(view) = self.view.as_mut() else {
             return;
         };
-        let units = to_units(width, height, view.density);
-        if units != view.units {
-            view.units = units;
-            view.renderer.resize(units.0, units.1);
-            view.last_frame = None;
-            self.fit(units);
-        }
-    }
-
-    /// Bring the characters into a view `units` big: a scene laid out on a
-    /// desktop's screens, or before a rotation, keeps its arrangement but
-    /// stands where it can be seen. One already in view stays put.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    fn fit(&mut self, units: (u32, u32)) {
-        let bounds = DesktopBounds::from_size(units.0 as f32, units.1 as f32);
-        if anima_engine::scene_file::fit_onto(&mut self.scene, bounds) {
-            tracing::info!("Characters moved into the {}x{} view", units.0, units.1);
-        }
-    }
-
-    /// A finger at `x`,`y` pixels on the surface.
-    pub fn pointer(&mut self, action: PointerAction, x: f32, y: f32) {
-        let density = self.view.as_ref().map_or(1.0, |v| v.density);
-        let at = (x / density, y / density);
-        self.pointer = match action {
-            PointerAction::Down | PointerAction::Move if at.0.is_finite() && at.1.is_finite() => {
-                Some(at)
+        view.pixels = (width, height);
+        let layout = Layout::of((width, height), view.density, stage);
+        if layout != view.layout {
+            let (old, renderer) = (view.layout, &mut view.renderer);
+            if layout.units != old.units {
+                renderer.resize(layout.units.0, layout.units.1);
             }
-            _ => None,
+            if layout.scale != old.scale {
+                renderer
+                    .primary
+                    .set_pixel_scale(&renderer.shared, layout.scale);
+            }
+            view.layout = layout;
+            view.last_frame = None;
+            // A view of the whole scene that changed size — a rotated
+            // wallpaper — takes the characters along; a preview of a
+            // stage only shows it bigger or smaller.
+            if stage.is_none() {
+                self.fit();
+            }
+        }
+    }
+
+    /// Bring the characters into the space they move in: a scene laid out
+    /// on a desktop's screens, or before a rotation, keeps its arrangement
+    /// but stands where it can be seen. One already in it stays put.
+    pub(crate) fn fit(&mut self) {
+        let Some((w, h)) = self.scene_size() else {
+            return;
         };
+        if anima_engine::scene_file::fit_onto(&mut self.scene, DesktopBounds::from_size(w, h)) {
+            tracing::info!("Characters moved into the {w}x{h} scene");
+        }
+    }
+
+    /// A finger at `x`,`y` pixels on the surface. A character under it is
+    /// picked up — with the rest of its group — and goes where the finger
+    /// goes, thrown if it is let go moving, as on the desktop. Elsewhere,
+    /// in the editor, the finger clears the selection. Either way it is
+    /// what a cursor-following character follows.
+    pub fn pointer(&mut self, action: PointerAction, x: f32, y: f32) {
+        let Some(layout) = self.view.as_ref().map(|v| v.layout) else {
+            return;
+        };
+        let at = layout.to_scene(x, y);
+        let at = (at.0.is_finite() && at.1.is_finite()).then_some(at);
+        let now = Instant::now();
+        match (action, at) {
+            (PointerAction::Down, Some(at)) => {
+                self.pointer = Some(at);
+                if let Some(idx) = self.scene.entity_at_point(at.0, at.1) {
+                    self.undo.input(&self.scene, &self.selection, now);
+                    multi::press_on(
+                        &mut self.scene,
+                        &mut self.selection,
+                        &mut self.drag,
+                        idx,
+                        at,
+                        false,
+                    );
+                } else if self.editing {
+                    self.selection.deselect();
+                }
+            }
+            (PointerAction::Move, Some(at)) => {
+                self.pointer = Some(at);
+                if self.drag.is_dragging() {
+                    self.undo.input(&self.scene, &self.selection, now);
+                    multi::drag_to(&mut self.scene, &self.selection, &mut self.drag, at, None);
+                }
+            }
+            (PointerAction::Up, _) | (_, None) => {
+                self.pointer = None;
+                if self.drag.is_dragging() {
+                    let tapped = at.is_some_and(|(x, y)| self.drag.was_tap(x, y, TAP_RADIUS));
+                    let undo = &mut self.undo;
+                    // The flight a throw starts is play, not an edit: the
+                    // step ends where the finger let go.
+                    multi::end_drag(
+                        &mut self.scene,
+                        &mut self.selection,
+                        &mut self.drag,
+                        tapped,
+                        false,
+                        |scene| {
+                            undo.finish(scene);
+                        },
+                    );
+                }
+            }
+        }
     }
 
     /// Step the scene and draw it. `Ok(true)` while there is a scene going
     /// on to draw again; `Ok(false)` when held or without a surface. An
     /// error is a renderer that could not be brought back.
     pub fn frame(&mut self) -> Result<bool, String> {
+        // An edit that has settled is a step, and saved.
+        if self
+            .undo
+            .settle(&self.scene, self.drag.is_dragging(), Instant::now())
+        {
+            if let Err(e) = self.save() {
+                tracing::warn!("{e}");
+            }
+        }
         if !self.running {
             return Ok(false);
         }
         let Some(view) = self.view.as_mut() else {
             return Ok(false);
         };
-        let bounds = DesktopBounds::from_size(view.units.0 as f32, view.units.1 as f32);
+        let (w, h) = self
+            .stage
+            .unwrap_or((view.layout.units.0 as f32, view.layout.units.1 as f32));
+        let bounds = DesktopBounds::from_size(w, h);
         let scripts = self.library_root.as_deref().map(|root| ScriptContext {
             host: &mut self.scripts,
             audio: &mut self.audio,
@@ -237,20 +436,29 @@ impl Engine {
             }
         }
         let drawn = self.scene.drawn_entities();
-        let marks = EditMarks::default();
-        let origin = (0.0, 0.0);
+        let selected = if self.editing {
+            self.selection.selected_ids(&self.scene)
+        } else {
+            Vec::new()
+        };
+        let selected: Vec<&str> = selected.iter().map(String::as_str).collect();
+        let marks = EditMarks {
+            selected: &selected,
+            ..EditMarks::default()
+        };
+        let origin = view.layout.origin;
         let key = renderer.primary.frame_key(
             &renderer.shared,
             &drawn,
             &self.scene.groups,
-            false,
+            self.editing,
             marks,
             origin,
         );
         if view.last_frame == Some(key) {
             return Ok(true);
         }
-        match renderer.render(&drawn, &self.scene.groups, false, marks, origin) {
+        match renderer.render(&drawn, &self.scene.groups, self.editing, marks, origin) {
             Ok(frame) => {
                 renderer.present(frame);
                 view.last_frame = Some(key);
@@ -264,7 +472,7 @@ impl Engine {
                 view.last_frame = None;
                 if view.losses < LOSSES_BEFORE_REBUILD {
                     // The common transient: reconfigure in place.
-                    renderer.resize(view.units.0, view.units.1);
+                    renderer.resize(view.layout.units.0, view.layout.units.1);
                     return Ok(true);
                 }
                 self.rebuild()
@@ -288,7 +496,7 @@ impl Engine {
             view.rebuilds += 1;
             view.losses = 0;
             tracing::warn!("Surface lost repeatedly; rebuilding the renderer");
-            match build_renderer(&view.window, view.units, view.density) {
+            match build_renderer(&view.window, view.layout) {
                 Ok(renderer) => {
                     view.renderer = renderer;
                     self.mark_all_dirty();
@@ -323,6 +531,10 @@ impl Engine {
             format!("decoded_bytes={}", self.scene.total_decoded_bytes()),
             format!("running={}", self.running),
             format!("frames_drawn={}", self.frames_drawn),
+            match self.stage {
+                Some((w, h)) => format!("stage={w}x{h}"),
+                None => "stage=view".into(),
+            },
             format!("locale={}", anima_engine::i18n::current_locale()),
             format!("scripts_root={}", self.library_root.is_some()),
             format!("config_schema={}", self.config.schema_version),
@@ -333,7 +545,11 @@ impl Engine {
                 out.push(format!("backend={:?}", info.backend));
                 out.push(format!("adapter={}", info.name));
                 out.push(format!("driver={} {}", info.driver, info.driver_info));
-                out.push(format!("surface_units={}x{}", view.units.0, view.units.1));
+                out.push(format!("surface_px={}x{}", view.pixels.0, view.pixels.1));
+                out.push(format!(
+                    "surface_units={}x{}",
+                    view.layout.units.0, view.layout.units.1
+                ));
                 out.push(format!("density={}", view.density));
                 out.push(format!(
                     "texture_bytes={}",
@@ -360,6 +576,16 @@ fn sane_density(density: f32) -> f32 {
     }
 }
 
+/// The settings of `config` the scene keeps a copy of.
+pub(crate) fn apply_settings(scene: &mut Scene, config: &AppConfig) {
+    let global = &config.global;
+    scene.global_playing = global.playback_enabled;
+    scene.set_reduced_motion(global.reduced_motion);
+    scene.set_little_effects(global.little_effects);
+    scene.set_greet(global.characters_greet);
+    scene.set_bump(global.characters_bump);
+}
+
 /// A surface's size in scene units, at least one each way.
 fn to_units(width: u32, height: u32, density: f32) -> (u32, u32) {
     let unit = |px: u32| ((px as f32 / density).round() as u32).max(1);
@@ -369,17 +595,18 @@ fn to_units(width: u32, height: u32, density: f32) -> (u32, u32) {
 #[cfg(target_os = "android")]
 fn build_renderer(
     window: &ndk::native_window::NativeWindow,
-    units: (u32, u32),
-    density: f32,
+    layout: Layout,
 ) -> Result<WgpuRenderer, String> {
     let make = |instance: &wgpu::Instance| -> anima_engine::Result<wgpu::Surface<'static>> {
         // The surface holds its own reference to the window, so the
         // window lives as long as the surface does.
         Ok(instance.create_surface(crate::android::Window(window.clone()))?)
     };
-    let mut renderer = WgpuRenderer::with_surface_from(&make, units.0, units.1)
+    let mut renderer = WgpuRenderer::with_surface_from(&make, layout.units.0, layout.units.1)
         .map_err(|e| format!("the renderer could not start: {e}"))?;
-    renderer.primary.set_pixel_scale(&renderer.shared, density);
+    renderer
+        .primary
+        .set_pixel_scale(&renderer.shared, layout.scale);
     Ok(renderer)
 }
 
@@ -407,11 +634,30 @@ mod tests {
     }
 
     #[test]
+    fn a_stage_is_shown_whole_and_centred() {
+        // A 400×800 stage in a 1000×1000 px preview: 1.25 px a unit, the
+        // height filled, the sides left over.
+        let l = Layout::of((1000, 1000), 2.75, Some((400.0, 800.0)));
+        assert_eq!(l.scale, 1.25);
+        assert_eq!(l.units, (800, 800));
+        assert_eq!(l.origin, (-200.0, 0.0));
+        // The preview's middle is the stage's.
+        assert_eq!(l.to_scene(500.0, 500.0), (200.0, 400.0));
+        // Without a stage, the view is the scene, a unit a dp.
+        let v = Layout::of((1080, 2400), 2.625, None);
+        assert_eq!(
+            (v.units, v.scale, v.origin),
+            ((411, 914), 2.625, (0.0, 0.0))
+        );
+        assert_eq!(v.to_scene(262.5, 0.0), (100.0, 0.0));
+    }
+
+    #[test]
     fn a_desktop_layout_is_brought_into_a_phone_view() {
         crate::test_dirs();
         let mut engine = Engine::load();
         // The demo stands as far as x = 1300 on a desktop.
-        engine.fit((393, 609));
+        engine.set_stage(393.0, 609.0);
         for e in &engine.scene.entities {
             assert!(
                 e.x >= 0.0 && e.x + e.scaled_width() <= 393.0 + 0.5,

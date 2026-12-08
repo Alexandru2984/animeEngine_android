@@ -8,6 +8,7 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod commands;
 mod engine;
 mod registry;
 
@@ -275,6 +276,41 @@ pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_diagnosti
         env.new_string(text)
             .map(|s| s.into_raw())
             .map_err(|e| format!("cannot return diagnostics: {e}"))
+    })
+}
+
+/// Lay the scene out on a stage of `width`×`height` scene units, shown
+/// scaled in the view (`Engine::set_stage`).
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_setStage(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    width: jfloat,
+    height: jfloat,
+) {
+    guard(&mut env, (), |_| {
+        registry::with(handle, |e| e.set_stage(width, height))
+    })
+}
+
+/// Answer a request of the app's (`crate::commands`): JSON in, JSON out.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_call(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    request: JString,
+) -> jstring {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let request = string(env, &request)?;
+        let cache = anima_engine::util::app_dirs()
+            .map(|dirs| dirs.cache_dir().to_path_buf())
+            .ok_or("the engine is not set up")?;
+        let answer = registry::with(handle, |e| commands::run(e, &request, &cache))??;
+        env.new_string(answer)
+            .map(|s| s.into_raw())
+            .map_err(|e| format!("cannot return the answer: {e}"))
     })
 }
 
