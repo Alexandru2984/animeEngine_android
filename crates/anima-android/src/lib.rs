@@ -1,0 +1,321 @@
+//! The native side of animaEngine for Android: the engine core behind a
+//! small JNI surface, called by `eu.animaengine.android.engine.NativeEngine`.
+//!
+//! Every entry point catches a panic and turns it, like any error, into an
+//! `EngineException` on the Kotlin side: nothing unwinds into the JVM.
+//! Engines are named by handle (`registry`), never by pointer. The frame
+//! path takes and returns plain numbers; no scene data crosses per frame.
+
+#[cfg(target_os = "android")]
+mod android;
+mod engine;
+mod registry;
+
+use std::panic::AssertUnwindSafe;
+use std::path::PathBuf;
+
+use jni::objects::{JClass, JObject, JString};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
+use jni::JNIEnv;
+
+use engine::{Engine, PointerAction};
+
+const EXCEPTION: &str = "eu/animaengine/android/engine/EngineException";
+
+/// Run `body`; an error or a panic becomes an `EngineException` and the
+/// caller gets `fallback`.
+fn guard<T>(
+    env: &mut JNIEnv,
+    fallback: T,
+    body: impl FnOnce(&mut JNIEnv) -> Result<T, String>,
+) -> T {
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| body(env)));
+    let message = match outcome {
+        Ok(Ok(value)) => return value,
+        Ok(Err(message)) => message,
+        Err(panic) => {
+            let what = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown panic".into());
+            format!("internal engine error: {what}")
+        }
+    };
+    tracing::warn!("Engine call failed: {message}");
+    // One already thrown by a JNI call inside `body` says more.
+    if !env.exception_check().unwrap_or(false) {
+        let _ = env.throw_new(EXCEPTION, &message);
+    }
+    fallback
+}
+
+fn string(env: &mut JNIEnv, s: &JString) -> Result<String, String> {
+    env.get_string(s)
+        .map(Into::into)
+        .map_err(|e| format!("bad string argument: {e}"))
+}
+
+fn optional_string(env: &mut JNIEnv, s: &JString) -> Result<Option<String>, String> {
+    if s.is_null() {
+        Ok(None)
+    } else {
+        string(env, s).map(Some)
+    }
+}
+
+/// Process-wide setup, before any engine: logging, the app's private
+/// directories (in place of XDG's), the language, the first run's demo
+/// characters. Calling it again with the same directories is harmless.
+fn init(
+    config: PathBuf,
+    data: PathBuf,
+    cache: PathBuf,
+    locale: Option<&str>,
+    verbose: bool,
+) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    android::init_logging(verbose);
+    #[cfg(not(target_os = "android"))]
+    let _ = verbose;
+    for dir in [&config, &data, &cache] {
+        std::fs::create_dir_all(dir).map_err(|e| format!("cannot create app directory: {e}"))?;
+    }
+    let dirs = anima_engine::util::AppDirs::new(config, data, cache);
+    if !anima_engine::util::set_app_dirs(dirs) {
+        return Err("the engine was already set up with other directories".into());
+    }
+    anima_engine::i18n::init(locale);
+    anima_engine::demo::generate_assets();
+    tracing::info!(
+        "animaEngine {} ready (locale {})",
+        anima_engine::constants::ENGINE_VERSION,
+        anima_engine::i18n::current_locale()
+    );
+    Ok(())
+}
+
+/// Point a host test process at directories of its own, never the
+/// developer's real config.
+#[cfg(test)]
+pub(crate) fn test_dirs() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let root = std::env::temp_dir().join(format!("anima-android-tests-{}", std::process::id()));
+        init(
+            root.join("config"),
+            root.join("files"),
+            root.join("cache"),
+            Some("en"),
+            false,
+        )
+        .expect("test directories");
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_init(
+    mut env: JNIEnv,
+    _class: JClass,
+    config_dir: JString,
+    data_dir: JString,
+    cache_dir: JString,
+    locale: JString,
+    verbose: jboolean,
+) {
+    guard(&mut env, (), |env| {
+        let config = string(env, &config_dir)?;
+        let data = string(env, &data_dir)?;
+        let cache = string(env, &cache_dir)?;
+        let locale = optional_string(env, &locale)?;
+        init(
+            config.into(),
+            data.into(),
+            cache.into(),
+            locale.as_deref(),
+            verbose != 0,
+        )
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_create(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    guard(&mut env, 0, |_| Ok(registry::insert(Engine::load())))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_destroy(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    guard(&mut env, JNI_FALSE, |_| {
+        Ok(if registry::remove(handle) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_attachSurface(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    surface: JObject,
+    width: jint,
+    height: jint,
+    density: jfloat,
+) {
+    guard(&mut env, (), |env| {
+        if surface.is_null() {
+            return Err("no surface to attach".into());
+        }
+        let (width, height) = (width.max(1) as u32, height.max(1) as u32);
+        #[cfg(target_os = "android")]
+        {
+            // SAFETY: `env` is this thread's JNIEnv and `surface` is a live
+            // android.view.Surface local reference for this call. The
+            // window comes back acquired; `NativeWindow` releases it on drop.
+            let window = unsafe {
+                ndk::native_window::NativeWindow::from_surface(
+                    env.get_raw().cast(),
+                    surface.as_raw().cast(),
+                )
+            }
+            .ok_or("the surface has no native window (already released?)")?;
+            registry::with(handle, |e| e.attach(window, width, height, density))?
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (env, width, height, density);
+            registry::with(handle, |_| Err("surfaces exist only on Android".into()))?
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_detachSurface(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    guard(&mut env, (), |_| registry::with(handle, Engine::detach))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_resize(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    width: jint,
+    height: jint,
+) {
+    guard(&mut env, (), |_| {
+        registry::with(handle, |e| {
+            e.resize(width.max(1) as u32, height.max(1) as u32)
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_setRunning(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    running: jboolean,
+) {
+    guard(&mut env, (), |_| {
+        registry::with(handle, |e| e.set_running(running != JNI_FALSE))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_frame(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    guard(&mut env, JNI_FALSE, |_| {
+        let going = registry::with(handle, Engine::frame)??;
+        Ok(if going { JNI_TRUE } else { JNI_FALSE })
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_pointer(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    action: jint,
+    x: jfloat,
+    y: jfloat,
+) {
+    guard(&mut env, (), |_| {
+        let Some(action) = PointerAction::from_code(action) else {
+            return Ok(());
+        };
+        registry::with(handle, |e| e.pointer(action, x, y))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_diagnostics(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jstring {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let mut text = registry::with(handle, |e| e.diagnostics())?;
+        text.push_str(&format!("\nlive_engines={}", registry::live()));
+        env.new_string(text)
+            .map(|s| s.into_raw())
+            .map_err(|e| format!("cannot return diagnostics: {e}"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_engine_loads_the_first_run_scene_without_a_surface() {
+        test_dirs();
+        let h = registry::insert(Engine::load());
+        let (count, drew) = registry::with(h, |e| (e.character_count(), e.frame())).unwrap();
+        assert!(count > 0, "the first run brings demo characters");
+        // No surface: nothing drawn, and no error.
+        assert_eq!(drew, Ok(false));
+        let diag = registry::with(h, |e| e.diagnostics()).unwrap();
+        assert!(diag.contains("surface=none"), "{diag}");
+        assert!(registry::remove(h));
+    }
+
+    #[test]
+    fn a_held_engine_does_not_step() {
+        test_dirs();
+        let h = registry::insert(Engine::load());
+        registry::with(h, |e| e.set_running(false)).unwrap();
+        assert_eq!(registry::with(h, Engine::frame).unwrap(), Ok(false));
+        assert!(registry::remove(h));
+    }
+
+    #[test]
+    fn setting_up_twice_with_other_directories_is_refused() {
+        test_dirs();
+        let other = std::env::temp_dir().join("anima-android-other");
+        let err = init(
+            other.join("c"),
+            other.join("d"),
+            other.join("e"),
+            None,
+            false,
+        )
+        .unwrap_err();
+        assert!(err.contains("other directories"), "{err}");
+    }
+}

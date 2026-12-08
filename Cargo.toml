@@ -67,6 +67,13 @@ assets = [
     ["data/THIRD-PARTY-LICENSES.txt", "usr/share/doc/anima-engine/", "644"],
 ]
 
+# The desktop app is the root package; the Android app's native library is
+# a member that builds the engine without `desktop`. `fuzz/` has its own
+# lockfile and is built by cargo-fuzz on its own.
+[workspace]
+members = [".", "crates/anima-android"]
+exclude = ["fuzz"]
+
 [features]
 default = ["desktop", "video", "audio"]
 # The desktop integration layer: windowing (winit), the egui settings UI,

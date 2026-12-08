@@ -1,0 +1,29 @@
+[package]
+name = "anima-android"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "animaEngine's native library for the Android app: the engine core behind a small JNI surface"
+license = "MIT"
+repository = "https://github.com/Alexandru2984/animeEngine_android"
+publish = false
+
+[lib]
+# Loaded by the app as libanima_android.so (System.loadLibrary("anima_android")).
+name = "anima_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+# The portable engine: everything but the desktop integration layer. No
+# video (openh264 would bundle a C decoder; Android has MediaCodec) and no
+# audio (rodio/cpal) for now — see docs/android/feature-parity.md.
+anima_engine = { path = "../..", default-features = false }
+jni = "0.21.1"
+raw-window-handle = "0.6"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+wgpu = "24"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# ANativeWindow from an android.view.Surface, released on drop.
+ndk = { version = "0.9", default-features = false, features = ["rwh_06"] }
