@@ -735,8 +735,11 @@ pub(crate) fn apply_settings(scene: &mut Scene, config: &AppConfig) {
     let global = &config.global;
     scene.global_playing = global.playback_enabled;
     scene.set_reduced_motion(global.reduced_motion);
-    scene.set_little_effects(global.little_effects);
-    scene.set_greet(global.characters_greet);
+    // Hearts, dust and speech bubbles are the desktop's overlay's to paint
+    // (egui), which this library has none of: here they would be nothing
+    // to see, and a greeting two characters standing still for no reason.
+    scene.set_little_effects(false);
+    scene.set_greet(false);
     scene.set_bump(global.characters_bump);
 }
 

@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -23,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,7 +37,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -105,8 +109,16 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** The kinds of file the engine takes as a character: `drop_validate::DROP_EXTENSIONS`, less video for now. */
-private val IMPORT_TYPES = arrayOf("image/png", "image/gif", "image/webp", "image/jpeg")
+/** The kinds of file the engine takes as a character: `drop_validate::DROP_EXTENSIONS`. */
+private val IMPORT_TYPES = arrayOf(
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "image/jpeg",
+    "video/mp4",
+    "video/x-m4v",
+    "video/quicktime",
+)
 
 @Composable
 fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -> Unit) {
@@ -114,6 +126,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -
     ShowMessages(viewModel.messages, snackbar)
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<LibraryAsset?>(null) }
+    val focus = LocalFocusManager.current
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.import(uri)
     }
@@ -127,7 +140,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -
                 text = { Text(stringResource(R.string.library_import)) },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MessageHost(snackbar) },
     ) { padding ->
         val all = viewModel.assets ?: return@Scaffold
         val shown = if (query.isBlank()) all else all.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -145,6 +158,8 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -
                         onValueChange = { query = it },
                         label = { Text(stringResource(R.string.library_search)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -152,7 +167,10 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -
             items(shown, key = { it.id }) { asset ->
                 AssetCard(
                     asset,
-                    onAdd = { viewModel.add(asset, onAdded) },
+                    onAdd = {
+                        focus.clearFocus()
+                        viewModel.add(asset, onAdded)
+                    },
                     onDelete = { deleting = asset },
                 )
             }
@@ -187,11 +205,19 @@ private const val SEARCH_FROM = 8
 private fun AssetCard(asset: LibraryAsset, onAdd: () -> Unit, onDelete: () -> Unit) {
     Card(onClick = onAdd) {
         Column {
-            FileImage(
-                asset.thumbnail,
-                description = null,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp),
-            )
+            val tile = Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp)
+            // Like the desktop, a video has no thumbnail: one would decode it all.
+            if (asset.thumbnail == null && asset.isVideo) {
+                Box(tile, contentAlignment = Alignment.Center) {
+                    AppIcon(
+                        R.drawable.ic_movie,
+                        stringResource(R.string.library_video),
+                        Modifier.size(56.dp),
+                    )
+                }
+            } else {
+                FileImage(asset.thumbnail, description = null, modifier = tile)
+            }
             Box(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 4.dp)) {
                 Column(Modifier.align(Alignment.CenterStart).padding(end = 48.dp)) {
                     Text(asset.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
@@ -210,7 +236,7 @@ private fun AssetCard(asset: LibraryAsset, onAdd: () -> Unit, onDelete: () -> Un
                 // Built-in characters stay; one a scene shows is kept until it no longer does.
                 if (!asset.builtIn && !asset.inUse) {
                     IconButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterEnd)) {
-                        AppIcon(R.drawable.ic_delete, stringResource(R.string.library_delete_title, asset.name))
+                        AppIcon(R.drawable.ic_delete, stringResource(R.string.library_delete_action, asset.name))
                     }
                 }
             }

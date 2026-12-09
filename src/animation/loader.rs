@@ -3,7 +3,7 @@ use super::frame::Frame;
 use super::gif_loader;
 use super::png_sequence;
 use super::spritesheet;
-#[cfg(feature = "video")]
+#[cfg(feature = "mp4")]
 use super::video_loader;
 use super::webp_loader;
 use crate::config::AssetType;
@@ -278,7 +278,7 @@ fn decode(
             spritesheet::load_spritesheet(asset_path, cols, rows)?
         }
         AssetType::Video => {
-            #[cfg(feature = "video")]
+            #[cfg(feature = "mp4")]
             {
                 tracing::info!(
                     "Loading MP4 video from: {}",
@@ -286,7 +286,7 @@ fn decode(
                 );
                 video_loader::load_video(asset_path)?
             }
-            #[cfg(not(feature = "video"))]
+            #[cfg(not(feature = "mp4"))]
             {
                 return Err(crate::error::AnimaError::VideoDecode(
                     "video support was not compiled into this build".into(),
@@ -396,7 +396,7 @@ fn unreadable(path: &Path, error: AnimaError) -> AnimaError {
     let key = match &error {
         AnimaError::ImageDecode(_) => "error-image-unreadable",
         // Without the feature, "not compiled into this build" says it.
-        AnimaError::VideoDecode(_) if cfg!(feature = "video") => "error-video-unreadable",
+        AnimaError::VideoDecode(_) if cfg!(feature = "mp4") => "error-video-unreadable",
         _ => return error,
     };
     let name = crate::drop_validate::redact_path(path);

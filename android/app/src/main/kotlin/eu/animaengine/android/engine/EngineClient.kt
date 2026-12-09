@@ -191,6 +191,7 @@ data class LibraryAsset(
     val inUse: Boolean,
 ) {
     val builtIn: Boolean get() = kind == "demo"
+    val isVideo: Boolean get() = kind == "video"
 
     companion object {
         fun from(json: JSONObject) = LibraryAsset(
@@ -208,16 +209,12 @@ data class LibraryAsset(
 data class EngineSettings(
     val playback: Boolean,
     val reducedMotion: Boolean,
-    val littleEffects: Boolean,
-    val greet: Boolean,
     val bump: Boolean,
     val frameRate: FrameRate,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("playback", playback)
         .put("reduced_motion", reducedMotion)
-        .put("little_effects", littleEffects)
-        .put("greet", greet)
         .put("bump", bump)
         .put("frame_rate", frameRate.key)
 
@@ -225,8 +222,6 @@ data class EngineSettings(
         fun from(json: JSONObject) = EngineSettings(
             playback = json.optBoolean("playback", true),
             reducedMotion = json.optBoolean("reduced_motion"),
-            littleEffects = json.optBoolean("little_effects", true),
-            greet = json.optBoolean("greet", true),
             bump = json.optBoolean("bump", true),
             frameRate = FrameRate.of(json.optString("frame_rate")),
         )

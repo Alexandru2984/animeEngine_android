@@ -30,7 +30,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -50,6 +49,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -159,7 +162,7 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit, onAddCharacter:
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MessageHost(snackbar) },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = maxWidth > maxHeight && maxWidth >= 600.dp
@@ -257,10 +260,10 @@ private fun Inspector(c: Character, viewModel: EditorViewModel) {
         Text(stringResource(R.string.inspector_position), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val step = NUDGE_UNITS
-            OutlinedButton(onClick = { patch("x", c.x - step) }) { Text("←") }
-            OutlinedButton(onClick = { patch("y", c.y - step) }) { Text("↑") }
-            OutlinedButton(onClick = { patch("y", c.y + step) }) { Text("↓") }
-            OutlinedButton(onClick = { patch("x", c.x + step) }) { Text("→") }
+            NudgeButton("←", stringResource(R.string.inspector_move_left)) { patch("x", c.x - step) }
+            NudgeButton("↑", stringResource(R.string.inspector_move_up)) { patch("y", c.y - step) }
+            NudgeButton("↓", stringResource(R.string.inspector_move_down)) { patch("y", c.y + step) }
+            NudgeButton("→", stringResource(R.string.inspector_move_right)) { patch("x", c.x + step) }
         }
 
         ToggleRow(stringResource(R.string.inspector_visible), c.visible) { patch("visible", it) }
@@ -310,6 +313,14 @@ private const val GESTURE_SETTLE_MS = 450L
 
 /** How far an arrow button moves a character, in scene units. */
 private const val NUDGE_UNITS = 8.0
+
+/** A step of the position, named for a screen reader: the arrow alone reads as a symbol. */
+@Composable
+private fun NudgeButton(arrow: String, description: String, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) {
+        Text(arrow, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
 
 @Composable
 private fun NameField(c: Character, onCommit: (String) -> Unit) {
@@ -366,12 +377,18 @@ fun LabeledSlider(
     var dragging by remember { mutableStateOf(false) }
     var local by remember { mutableFloatStateOf(value) }
     val current = if (dragging) local else value
+    val text = shown(current)
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(shown(current), style = MaterialTheme.typography.labelLarge)
+            Text(text, style = MaterialTheme.typography.labelLarge)
         }
         Slider(
+            // Read as its label and the value shown, not a bare percentage.
+            modifier = Modifier.semantics {
+                contentDescription = label
+                stateDescription = text
+            },
             value = current.coerceIn(range.start, range.endInclusive),
             onValueChange = {
                 dragging = true

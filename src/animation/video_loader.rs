@@ -6,9 +6,14 @@
 //!
 //! Pipeline:
 //! 1. `mp4::Mp4Reader` walks the container, locates the H.264 video track.
-//! 2. For each sample we emit length-prefixed NALUs to `openh264::Decoder`,
+//! 2. For each sample we emit length-prefixed NALUs to an [`H264Decoder`],
 //!    after re-formatting the AVCC headers into Annex-B start codes.
 //! 3. Decoded YUV420 frames are converted to packed RGBA8.
+//!
+//! The decoder is the build's: `openh264` with the `video` feature (the
+//! desktop), or one a platform gives with [`set_decoder`] — the Android
+//! library's, on the system's MediaCodec. The container is walked, checked
+//! and bounded here either way; a build with no decoder at all says so.
 //!
 //! ## Limits
 //! - **H.264 only.** WebM/VP9 and HEVC are explicitly unsupported.
@@ -23,14 +28,255 @@ use crate::constants::{
 };
 use crate::error::{AnimaError, Result};
 use mp4::Mp4Reader;
-use openh264::decoder::Decoder;
+#[cfg(feature = "video")]
 use openh264::formats::YUVSource;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek};
 use std::path::Path;
+use std::sync::OnceLock;
 
-/// Annex-B start code used by openh264 between NALUs.
+/// Annex-B start code used between NALUs.
 const ANNEX_B_START: &[u8] = &[0, 0, 0, 1];
+
+/// One decoded picture, YUV 4:2:0: `width`×`height` pixels to show, the
+/// chroma planes half as wide and high.
+pub struct Picture<'a> {
+    pub width: usize,
+    pub height: usize,
+    pub y: &'a [u8],
+    pub y_stride: usize,
+    pub u: &'a [u8],
+    pub u_stride: usize,
+    pub v: &'a [u8],
+    pub v_stride: usize,
+    /// Bytes from one chroma sample to the next in a row: 1 for planar
+    /// data, 2 for the interleaved planes many Android decoders give.
+    pub uv_pixel_stride: usize,
+}
+
+/// What a decoder is fed: Annex-B NAL units.
+pub struct Unit<'a> {
+    pub annex_b: &'a [u8],
+    /// The parameter sets (SPS and PPS), before any picture.
+    pub config: bool,
+    /// When the picture shows, in microseconds from the start.
+    pub time_us: i64,
+}
+
+/// An H.264 decoder: pictures out of [`Unit`]s. Pictures come in the order
+/// they show; a decoder may hold some back until [`H264Decoder::finish`].
+pub trait H264Decoder {
+    /// Take one unit, and hand each picture ready now to `picture`.
+    fn decode(
+        &mut self,
+        unit: Unit<'_>,
+        picture: &mut dyn FnMut(&Picture<'_>) -> Result<()>,
+    ) -> Result<()>;
+
+    /// No more units: hand over the pictures still held.
+    fn finish(&mut self, picture: &mut dyn FnMut(&Picture<'_>) -> Result<()>) -> Result<()>;
+}
+
+/// Makes a decoder for a stream its container says is `width`×`height`.
+pub type DecoderFactory = fn(u32, u32) -> Result<Box<dyn H264Decoder>>;
+
+static PLATFORM_DECODER: OnceLock<DecoderFactory> = OnceLock::new();
+
+/// Decode with `factory`'s decoders from now on: a platform's own, such as
+/// Android's MediaCodec. The first call wins; later ones change nothing.
+pub fn set_decoder(factory: DecoderFactory) {
+    let _ = PLATFORM_DECODER.set(factory);
+}
+
+fn new_decoder(width: u32, height: u32) -> Result<Box<dyn H264Decoder>> {
+    if let Some(factory) = PLATFORM_DECODER.get() {
+        return factory(width, height);
+    }
+    #[cfg(feature = "video")]
+    let decoder: Result<Box<dyn H264Decoder>> = OpenH264::new().map(|d| Box::new(d) as _);
+    #[cfg(not(feature = "video"))]
+    let decoder: Result<Box<dyn H264Decoder>> = Err(AnimaError::VideoDecode(
+        "this build has no H.264 decoder".into(),
+    ));
+    decoder
+}
+
+/// The desktop's decoder, fed as it always was: the parameter sets in
+/// front of the first picture's units.
+#[cfg(feature = "video")]
+struct OpenH264 {
+    decoder: openh264::decoder::Decoder,
+    primer: Vec<u8>,
+    stream: Vec<u8>,
+}
+
+#[cfg(feature = "video")]
+impl OpenH264 {
+    fn new() -> Result<Self> {
+        let decoder = openh264::decoder::Decoder::new()
+            .map_err(|e| AnimaError::VideoDecode(format!("openh264 init: {e}")))?;
+        Ok(Self {
+            decoder,
+            primer: Vec::new(),
+            stream: Vec::with_capacity(64 * 1024),
+        })
+    }
+}
+
+#[cfg(feature = "video")]
+impl H264Decoder for OpenH264 {
+    fn decode(
+        &mut self,
+        unit: Unit<'_>,
+        picture: &mut dyn FnMut(&Picture<'_>) -> Result<()>,
+    ) -> Result<()> {
+        if unit.config {
+            self.primer = unit.annex_b.to_vec();
+            return Ok(());
+        }
+        self.stream.clear();
+        self.stream.append(&mut self.primer);
+        self.stream.extend_from_slice(unit.annex_b);
+        match self.decoder.decode(&self.stream) {
+            Ok(Some(yuv)) => {
+                let (width, height) = yuv.dimensions();
+                let (y_stride, u_stride, v_stride) = yuv.strides();
+                picture(&Picture {
+                    width,
+                    height,
+                    y: yuv.y(),
+                    y_stride,
+                    u: yuv.u(),
+                    u_stride,
+                    v: yuv.v(),
+                    v_stride,
+                    uv_pixel_stride: 1,
+                })
+            }
+            Ok(None) => Ok(()),
+            Err(e) => {
+                tracing::warn!("openh264 decode error at {} µs: {e}", unit.time_us);
+                Ok(())
+            }
+        }
+    }
+
+    fn finish(&mut self, _picture: &mut dyn FnMut(&Picture<'_>) -> Result<()>) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// The frames a video decodes to, kept within the limits: once full, it
+/// takes no more.
+struct Frames<'a> {
+    path: &'a Path,
+    delay_ms: u32,
+    frames: Vec<Frame>,
+    total_bytes: usize,
+    full: bool,
+}
+
+impl<'a> Frames<'a> {
+    fn new(path: &'a Path, delay_ms: u32) -> Self {
+        Self {
+            path,
+            delay_ms,
+            frames: Vec::new(),
+            total_bytes: 0,
+            full: false,
+        }
+    }
+
+    fn take(&mut self, picture: &Picture<'_>) -> Result<()> {
+        if self.full {
+            return Ok(());
+        }
+        let path = self.path;
+        if self.frames.len() >= MAX_VIDEO_FRAMES {
+            // Redact at warn!, full path at debug! — matches the M4/G.1
+            // log-redaction convention used by the other loaders.
+            tracing::warn!(
+                "Video {} truncated at {} frames (cap = {})",
+                crate::drop_validate::redact_path(path),
+                self.frames.len(),
+                MAX_VIDEO_FRAMES
+            );
+            tracing::debug!("Truncated video full path: {}", path.display());
+            self.full = true;
+            return Ok(());
+        }
+        let (w, h) = (picture.width, picture.height);
+        // Never a 0×0 frame: it would reach the GPU as an empty texture.
+        if w == 0 || h == 0 {
+            return Err(AnimaError::VideoDecode(format!(
+                "frame {} decoded to a {w}×{h} picture",
+                self.frames.len() + 1
+            )));
+        }
+        // Sanity-check what the decoder just handed us. A pathological
+        // stream could claim huge dimensions; refuse before alloc.
+        if w as u32 > MAX_IMAGE_DIM || h as u32 > MAX_IMAGE_DIM {
+            return Err(AnimaError::ImageTooLarge {
+                width: w as u32,
+                height: h as u32,
+                max: MAX_IMAGE_DIM,
+            });
+        }
+        if !covers(picture) {
+            return Err(AnimaError::VideoDecode(format!(
+                "the decoder gave a {w}×{h} picture with too little data"
+            )));
+        }
+        let frame_bytes = w
+            .checked_mul(h)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(|| AnimaError::VideoDecode("frame size overflow".into()))?;
+        if self.total_bytes.saturating_add(frame_bytes) > MAX_DECODED_ASSET_BYTES {
+            tracing::warn!(
+                "Video {} truncated at MAX_DECODED_ASSET_BYTES = {} MB ({} frames kept)",
+                crate::drop_validate::redact_path(path),
+                MAX_DECODED_ASSET_BYTES / (1024 * 1024),
+                self.frames.len()
+            );
+            tracing::debug!("Truncated video full path: {}", path.display());
+            self.full = true;
+            return Ok(());
+        }
+        self.total_bytes += frame_bytes;
+
+        let mut rgba = vec![0u8; frame_bytes];
+        yuv_to_rgba(picture, &mut rgba);
+        self.frames
+            .push(Frame::with_delay(rgba, w as u32, h as u32, self.delay_ms));
+        Ok(())
+    }
+}
+
+/// Whether `picture`'s planes hold every sample its size and strides
+/// reach: a decoder's word for them is not taken.
+fn covers(picture: &Picture<'_>) -> bool {
+    let (w, h) = (picture.width, picture.height);
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let reach = |rows: usize, stride: usize, last: usize| {
+        (rows - 1)
+            .checked_mul(stride)
+            .and_then(|n| n.checked_add(last))
+            .and_then(|n| n.checked_add(1))
+    };
+    let chroma_last = (cw - 1).checked_mul(picture.uv_pixel_stride);
+    let fits = |len: usize, need: Option<usize>| need.is_some_and(|n| n <= len);
+    picture.y_stride >= w
+        && picture.uv_pixel_stride >= 1
+        && fits(picture.y.len(), reach(h, picture.y_stride, w - 1))
+        && fits(
+            picture.u.len(),
+            chroma_last.and_then(|l| reach(ch, picture.u_stride, l)),
+        )
+        && fits(
+            picture.v.len(),
+            chroma_last.and_then(|l| reach(ch, picture.v_stride, l)),
+        )
+}
 
 /// Load an MP4 video and return its decoded RGBA frames.
 pub fn load_video(path: &Path) -> Result<Vec<Frame>> {
@@ -130,13 +376,20 @@ pub fn load_video(path: &Path) -> Result<Vec<Frame>> {
     let total_duration = track.duration().as_secs_f64().max(1e-6);
     let avg_fps = sample_count as f64 / total_duration;
     let avg_delay_ms = (1000.0 / avg_fps).round() as u32;
+    let (width, height) = (u32::from(track.width()), u32::from(track.height()));
+    // A size the frames could never have, refused before a decoder is made
+    // for it; each picture is checked again as it comes.
+    if width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM {
+        return Err(AnimaError::ImageTooLarge {
+            width,
+            height,
+            max: MAX_IMAGE_DIM,
+        });
+    }
 
-    // openh264 wants Annex-B (`00 00 00 01` start codes). MP4 stores NALUs
-    // length-prefixed (4-byte big-endian). The SPS/PPS live in the avcC box
-    // and must be fed before the first IDR.
-    let mut decoder =
-        Decoder::new().map_err(|e| AnimaError::VideoDecode(format!("openh264 init: {e}")))?;
-
+    // Decoders want Annex-B (`00 00 00 01` start codes). MP4 stores NALUs
+    // length-prefixed. The SPS/PPS live in the avcC box and go first.
+    //
     // Kept separate from the per-sample buffer: the loop below clears
     // that buffer every iteration, which used to wipe the primer before
     // the decoder ever saw it — avcC-only files (no in-band SPS/PPS,
@@ -147,34 +400,31 @@ pub fn load_video(path: &Path) -> Result<Vec<Frame>> {
     // Prefix width the samples are actually encoded with — read once,
     // not assumed.
     let nal_len_size = nal_length_size(&mp4, track_id);
+    let mut decoder = new_decoder(width, height)?;
 
     let mut annex_b = Vec::with_capacity(64 * 1024);
-
-    let mut frames: Vec<Frame> = Vec::new();
-    let mut total_bytes: usize = 0;
+    let mut frames = Frames::new(path, avg_delay_ms);
+    if !primer.is_empty() {
+        let unit = Unit {
+            annex_b: &primer,
+            config: true,
+            time_us: 0,
+        };
+        decoder.decode(unit, &mut |p| frames.take(p))?;
+    }
 
     // Bound the *attempts*, not just the frames kept: a file with millions
-    // of (mostly non-decodable) samples would otherwise feed the in-process
-    // C decoder millions of times. Real clips finish well under this.
+    // of (mostly non-decodable) samples would otherwise feed the decoder
+    // millions of times. Real clips finish well under this.
     if sample_count > sample_limit {
         tracing::warn!(
             "Video has {sample_count} samples; only attempting the first {sample_limit}"
         );
     }
     for sample_id in 1..=sample_limit {
-        if frames.len() >= MAX_VIDEO_FRAMES {
-            // Redact at warn!, full path at debug! — matches the M4/G.1
-            // log-redaction convention used by the other loaders.
-            tracing::warn!(
-                "Video {} truncated at {} frames (cap = {})",
-                crate::drop_validate::redact_path(path),
-                frames.len(),
-                MAX_VIDEO_FRAMES
-            );
-            tracing::debug!("Truncated video full path: {}", path.display());
+        if frames.full {
             break;
         }
-
         let Some(sample) = mp4
             .read_sample(track_id, sample_id)
             .map_err(|e| AnimaError::VideoDecode(format!("sample {sample_id}: {e}")))?
@@ -183,56 +433,21 @@ pub fn load_video(path: &Path) -> Result<Vec<Frame>> {
         };
 
         annex_b.clear();
-        if sample_id == 1 {
-            annex_b.extend_from_slice(&primer);
-        }
         avcc_to_annex_b(&sample.bytes, nal_len_size, &mut annex_b);
-
-        match decoder.decode(&annex_b) {
-            Ok(Some(yuv)) => {
-                let (w, h) = yuv.dimensions();
-                // Never a 0×0 frame: it would reach the GPU as an empty
-                // texture.
-                if w == 0 || h == 0 {
-                    return Err(AnimaError::VideoDecode(format!(
-                        "sample {sample_id} decoded to a {w}×{h} frame"
-                    )));
-                }
-                // Sanity-check what openh264 just handed us. A pathological
-                // stream could claim huge dimensions; refuse before alloc.
-                if w as u32 > MAX_IMAGE_DIM || h as u32 > MAX_IMAGE_DIM {
-                    return Err(AnimaError::ImageTooLarge {
-                        width: w as u32,
-                        height: h as u32,
-                        max: MAX_IMAGE_DIM,
-                    });
-                }
-                let frame_bytes = w
-                    .checked_mul(h)
-                    .and_then(|n| n.checked_mul(4))
-                    .ok_or_else(|| AnimaError::VideoDecode("frame size overflow".into()))?;
-                if total_bytes.saturating_add(frame_bytes) > MAX_DECODED_ASSET_BYTES {
-                    tracing::warn!(
-                        "Video {} truncated at MAX_DECODED_ASSET_BYTES = {} MB ({} frames kept)",
-                        crate::drop_validate::redact_path(path),
-                        MAX_DECODED_ASSET_BYTES / (1024 * 1024),
-                        frames.len()
-                    );
-                    tracing::debug!("Truncated video full path: {}", path.display());
-                    break;
-                }
-                total_bytes += frame_bytes;
-
-                let mut rgba = vec![0u8; frame_bytes];
-                yuv_to_rgba(&yuv, &mut rgba);
-                frames.push(Frame::with_delay(rgba, w as u32, h as u32, avg_delay_ms));
-            }
-            Ok(None) => {}
-            Err(e) => {
-                tracing::warn!("openh264 decode error on sample {sample_id}: {e}");
-            }
-        }
+        let shown = i128::from(sample.start_time) + i128::from(sample.rendering_offset);
+        let time_us =
+            (shown * 1_000_000 / i128::from(timescale)).clamp(0, i128::from(i64::MAX)) as i64;
+        let unit = Unit {
+            annex_b: &annex_b,
+            config: false,
+            time_us,
+        };
+        decoder.decode(unit, &mut |p| frames.take(p))?;
     }
+    if !frames.full {
+        decoder.finish(&mut |p| frames.take(p))?;
+    }
+    let frames = frames.frames;
 
     if frames.is_empty() {
         return Err(AnimaError::EmptyAsset(path.to_path_buf()));
@@ -336,19 +551,20 @@ fn push_sps_pps_from_avcc<R: Read + Seek>(
 
 /// YUV420 → RGBA. BT.601 limited-range coefficients (the safe default for
 /// SD/web video; HD content tagged BT.709 looks slightly desaturated but
-/// not broken).
-fn yuv_to_rgba(yuv: &impl YUVSource, out: &mut [u8]) {
-    let (w, h) = yuv.dimensions();
-    let (y_stride, u_stride, v_stride) = yuv.strides();
-    let y_plane = yuv.y();
-    let u_plane = yuv.u();
-    let v_plane = yuv.v();
-
+/// not broken). `picture` has been checked to cover its size ([`covers`]).
+fn yuv_to_rgba(picture: &Picture<'_>, out: &mut [u8]) {
+    let (w, h) = (picture.width, picture.height);
+    let step = picture.uv_pixel_stride;
     for row in 0..h {
+        let (y_row, u_row, v_row) = (
+            row * picture.y_stride,
+            (row / 2) * picture.u_stride,
+            (row / 2) * picture.v_stride,
+        );
         for col in 0..w {
-            let y = y_plane[row * y_stride + col] as f32;
-            let u = u_plane[(row / 2) * u_stride + (col / 2)] as f32 - 128.0;
-            let v = v_plane[(row / 2) * v_stride + (col / 2)] as f32 - 128.0;
+            let y = picture.y[y_row + col] as f32;
+            let u = picture.u[u_row + (col / 2) * step] as f32 - 128.0;
+            let v = picture.v[v_row + (col / 2) * step] as f32 - 128.0;
 
             // BT.601 limited range.
             let r = (1.164 * (y - 16.0) + 1.596 * v).clamp(0.0, 255.0) as u8;
@@ -364,7 +580,104 @@ fn yuv_to_rgba(yuv: &impl YUVSource, out: &mut [u8]) {
     }
 }
 
+/// What any decoder's pictures go through, whatever the decoder.
 #[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    /// A 4×2 picture: Y a ramp, chroma given per 2×2 block.
+    fn planes(uv: [(u8, u8); 2]) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
+        let y: Vec<u8> = (0..8).map(|i| 16 + i * 25).collect();
+        let u: Vec<u8> = uv.iter().map(|c| c.0).collect();
+        let v: Vec<u8> = uv.iter().map(|c| c.1).collect();
+        // The same chroma interleaved, U then V, as NV12 lays it out.
+        let uv_interleaved: Vec<u8> = uv.iter().flat_map(|c| [c.0, c.1]).collect();
+        (y, u, v, uv_interleaved)
+    }
+
+    fn rgba(picture: &Picture<'_>) -> Result<Vec<u8>> {
+        let mut frames = Frames::new(Path::new("test.mp4"), 40);
+        frames.take(picture)?;
+        Ok(frames.frames.remove(0).rgba)
+    }
+
+    #[test]
+    fn interleaved_chroma_converts_as_planar_does() {
+        let (y, u, v, uv) = planes([(90, 240), (200, 60)]);
+        let planar = Picture {
+            width: 4,
+            height: 2,
+            y: &y,
+            y_stride: 4,
+            u: &u,
+            u_stride: 2,
+            v: &v,
+            v_stride: 2,
+            uv_pixel_stride: 1,
+        };
+        let interleaved = Picture {
+            u: &uv,
+            v: &uv[1..],
+            u_stride: 4,
+            v_stride: 4,
+            uv_pixel_stride: 2,
+            ..planar
+        };
+        let a = rgba(&planar).unwrap();
+        assert_eq!(a, rgba(&interleaved).unwrap());
+        // Opaque, and the two halves' colours differ as their chroma does.
+        assert!(a.chunks(4).all(|p| p[3] == 255));
+        assert_ne!(a[0..3], a[8..11]);
+    }
+
+    #[test]
+    fn a_picture_with_too_little_data_is_refused_not_a_panic() {
+        let (y, u, v, _) = planes([(128, 128); 2]);
+        let short = Picture {
+            width: 4,
+            height: 2,
+            y: &y[..7],
+            y_stride: 4,
+            u: &u,
+            u_stride: 2,
+            v: &v,
+            v_stride: 2,
+            uv_pixel_stride: 1,
+        };
+        assert!(matches!(rgba(&short), Err(AnimaError::VideoDecode(_))));
+        // A stride that reaches past the chroma plane, likewise.
+        let wide = Picture {
+            y: &y,
+            uv_pixel_stride: 2,
+            ..short
+        };
+        assert!(matches!(rgba(&wide), Err(AnimaError::VideoDecode(_))));
+    }
+
+    #[test]
+    fn frames_stop_at_the_cap_and_say_so() {
+        let (y, u, v, _) = planes([(128, 128); 2]);
+        let picture = Picture {
+            width: 4,
+            height: 2,
+            y: &y,
+            y_stride: 4,
+            u: &u,
+            u_stride: 2,
+            v: &v,
+            v_stride: 2,
+            uv_pixel_stride: 1,
+        };
+        let mut frames = Frames::new(Path::new("test.mp4"), 40);
+        for _ in 0..MAX_VIDEO_FRAMES + 5 {
+            frames.take(&picture).unwrap();
+        }
+        assert!(frames.full);
+        assert_eq!(frames.frames.len(), MAX_VIDEO_FRAMES);
+    }
+}
+
+#[cfg(all(test, feature = "video"))]
 mod tests {
     use super::*;
 

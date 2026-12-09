@@ -55,8 +55,6 @@ class EngineClientTest {
         val settings = EngineSettings(
             playback = true,
             reducedMotion = true,
-            littleEffects = false,
-            greet = true,
             bump = false,
             frameRate = FrameRate.LIGHT_ON_BATTERY,
         )

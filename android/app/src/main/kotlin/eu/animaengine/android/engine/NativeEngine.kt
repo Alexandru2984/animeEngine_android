@@ -3,8 +3,8 @@ package eu.animaengine.android.engine
 import android.content.Context
 import android.view.Surface
 import eu.animaengine.android.BuildConfig
+import eu.animaengine.android.R
 import java.io.File
-import java.util.Locale
 
 /** A failure the native engine reports: a bad handle, a renderer that cannot start, an internal error. */
 class EngineException(message: String) : RuntimeException(message)
@@ -40,15 +40,27 @@ object NativeEngine {
             dirs.config.path,
             dirs.data.path,
             dirs.cache.path,
-            engineLocale(Locale.getDefault()),
+            language(context),
             BuildConfig.DEBUG,
         )
         ready = true
     }
 
-    /** The engine's language code for [locale]: its language, or `pt-BR`. */
-    fun engineLocale(locale: Locale): String =
-        if (locale.language == "pt" && locale.country == "BR") "pt-BR" else locale.language
+    /** Speak the app's language again, as [context] has it now: it changed. */
+    @Synchronized
+    fun followLanguage(context: Context) {
+        if (ready) setLocale(language(context))
+    }
+
+    /**
+     * The language the app's screens are in — the engine's messages are to
+     * match them, not the device, whose language may be one the screens
+     * are not translated into.
+     */
+    private fun language(context: Context): String = context.getString(R.string.engine_language)
+
+    @JvmStatic
+    private external fun setLocale(locale: String)
 
     @JvmStatic
     private external fun init(

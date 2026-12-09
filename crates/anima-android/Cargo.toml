@@ -14,10 +14,11 @@ name = "anima_android"
 crate-type = ["cdylib"]
 
 [dependencies]
-# The portable engine: everything but the desktop integration layer. No
-# video (openh264 would bundle a C decoder; Android has MediaCodec) and no
-# audio (rodio/cpal) for now — see docs/android/feature-parity.md.
-anima_engine = { path = "../..", default-features = false }
+# The portable engine: everything but the desktop integration layer. MP4
+# is demuxed by the engine and decoded by the system's MediaCodec
+# (`video.rs`), so openh264 is not bundled — see
+# docs/android/feature-parity.md.
+anima_engine = { path = "../..", default-features = false, features = ["mp4"] }
 # The engine's own image crate, for the wallpaper's picture: decoded there,
 # kept here as a PNG.
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -30,5 +31,6 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 wgpu = "24"
 
 [target.'cfg(target_os = "android")'.dependencies]
-# ANativeWindow from an android.view.Surface, released on drop.
-ndk = { version = "0.9", default-features = false, features = ["rwh_06"] }
+# ANativeWindow from an android.view.Surface, released on drop; MediaCodec
+# and ImageReader for video (API 26, the app's minimum).
+ndk = { version = "0.9", default-features = false, features = ["rwh_06", "media", "api-level-26"] }

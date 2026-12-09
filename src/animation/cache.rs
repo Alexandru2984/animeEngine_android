@@ -247,15 +247,15 @@ fn hash_fingerprint(canon: &Path, fp: &PathFingerprint) -> u64 {
 }
 
 /// Hash of the decode parameters that change the produced frames for the
-/// same bytes on disk. `video` presence is folded in so a build without
-/// the H.264 decoder never serves frames a video-enabled build cached
-/// (its Video key namespace differs), and vice-versa.
+/// same bytes on disk. `mp4` presence is folded in so a build that cannot
+/// decode video never serves frames a video-enabled build cached (its
+/// Video key namespace differs), and vice-versa.
 fn decode_descriptor_hash(asset_type: &AssetType, columns: Option<u32>, rows: Option<u32>) -> u32 {
     let mut hasher = DefaultHasher::new();
     std::mem::discriminant(asset_type).hash(&mut hasher);
     columns.hash(&mut hasher);
     rows.hash(&mut hasher);
-    cfg!(feature = "video").hash(&mut hasher);
+    cfg!(feature = "mp4").hash(&mut hasher);
     // A decoder that makes other frames of the same bytes: hashed only
     // past its first revision, so the other types keep the keys they had.
     let revision = decoder_revision(asset_type);
@@ -836,7 +836,7 @@ mod tests {
             std::mem::discriminant(t).hash(&mut hasher);
             c.hash(&mut hasher);
             r.hash(&mut hasher);
-            cfg!(feature = "video").hash(&mut hasher);
+            cfg!(feature = "mp4").hash(&mut hasher);
             hasher.finish() as u32
         };
         for t in [

@@ -1,0 +1,83 @@
+# Android and desktop: what each has
+
+The Android app runs the desktop's engine core (`anima_engine` without
+its `desktop` feature) under a Compose UI. This page says what of the
+desktop is on Android, what is not, and why. "Verified" means seen working
+on an emulator (API 35, x86_64); see each mode's page for what was
+measured.
+
+## On Android
+
+| Desktop feature | On Android | Verified |
+| --- | --- | --- |
+| Characters from PNG, GIF, WebP, JPEG | Imported into the app's library with the system file picker (SAF) | Yes |
+| Characters from MP4 (H.264) | Imported the same way; decoded by the device's MediaCodec — see [Video](#video) | Yes |
+| Asset caps (4096 px, 600 frames, 256 MiB decoded, 200 MB file) | The same core checks | Yes (600-frame cap) |
+| Edit mode, Inspector | The editor screen: name, scale, opacity, speed, position, visible, playing, physics, behaviour and its speed, layer order, duplicate, remove | Yes |
+| Behaviours | Idle, Walk around, Follow cursor (follows the finger), Bounce can be chosen; the others (wander, follow a character, tag, script) run and are shown, not changed | Partly: the four chosen ones |
+| Physics, bumping, throwing | Yes; a character is thrown by dragging it | Yes |
+| Undo / redo | In the editor | Yes |
+| Named scenes | Saved, opened, renamed, duplicated, deleted | Opening and saving |
+| `.animascene` / `.animachar` | Exported and imported through SAF | Not yet on a device |
+| Backup (`.animabackup`) | Back up and restore in Settings | Not yet on a device |
+| Reduce motion, frame rate, battery | In Settings; battery saver lowers the frame rate | Yes |
+| Hot-reload | The wallpaper and the floating characters take up every save of the app | Yes |
+| Over other apps / under them | Floating characters over apps ([floating.md](floating.md)); the live wallpaper under them ([wallpaper.md](wallpaper.md)) | Yes |
+| Languages | English and Romanian screens; the engine's messages follow the screens' language | Yes (Romanian) |
+| Accessibility | Every control named for TalkBack — sliders by their label and value, the position arrows as "Move left" and so on; buttons and lists instead of every gesture (character chips select, arrows move) | Names read from the accessibility tree; a pass with TalkBack itself not yet |
+| Licences | Settings → About → Open-source licences: the app's MIT licence and those of the 163 crates and the AndroidX and Kotlin libraries it is built with (`scripts/android-third-party-licenses.py`) | Yes |
+
+## Not on Android
+
+| Desktop feature | Why |
+| --- | --- |
+| Hearts, dust, z's ("little effects") and speech bubbles | The desktop paints them with its egui overlay, which the Android library leaves out. The Android scene keeps both off; the settings stay in the config, so a backup takes them back to the desktop. |
+| Characters greeting each other | A greeting is a speech bubble and a heart: without them, two characters would stand still for no reason. Off on Android, kept in the config. |
+| Scripted behaviours (Rhai) | No way to bring a script in: the library imports pictures and videos only, and the core leaves scripts out of shared scenes and makes them stand still in backups. The Rhai sandbox is still compiled in, unchanged. |
+| Sounds (a tap's, a script's, a reminder's) | Nothing can ask for one: no scripts, and no way to bring a sound file in or choose one. Audio output (rodio, cpal, AAudio) is not built in, rather than shipping volume and mute controls for sounds that never play. |
+| Reminders, focus timer, bedtime, dozing, hours | Need speech bubbles or desktop notifications; not offered. Kept in the config. |
+| Sprite groups, easing curves, multi-select, snapping | Not offered in the editor; groups and curves made on the desktop are kept and still work. |
+| Bundled presets, command palette, keyboard shortcuts, tray, global hotkeys, D-Bus, start at login, multi-monitor | Desktop integrations with no Android counterpart here. |
+| Library thumbnails of videos | As on the desktop, none: one would mean decoding the whole video. The card shows a video icon. |
+| GIF export of a character | Not offered. |
+
+## Video
+
+The core reads the MP4 itself — `mp4_guard` walks the boxes, then the
+sample table is checked — and hands only the H.264 units to a decoder
+(`video_loader::set_decoder`). The desktop's is OpenH264, compiled in;
+the Android library brings no H.264 decoder of its own and uses the
+device's, through the NDK's `AMediaCodec` (`crates/anima-android/src/video.rs`):
+
+- Pictures come out through an `AImageReader` in `YUV_420_888`, with
+  their crop; each plane is checked to hold the picture before it is
+  read, and converted to RGBA once, at load. There is no copy across JNI.
+- MediaCodec usually decodes in a separate system process. That is the
+  device's arrangement, not something the app relies on: the checks above
+  hold either way.
+- Limits: the core's caps (600 frames, 4096 px, 256 MiB decoded, 200 MB
+  file); one decode at a time, on the engine thread; no decode longer than
+  60 s; a codec that neither takes a unit nor gives a picture for 2 s, or
+  whose pictures stop reaching the reader three times running, fails the
+  load. The codec and reader are released when the load ends, failed or not.
+- A file that is not an MP4 with H.264 — or a damaged one — is refused
+  with "… cannot be played as a video: it may be damaged, or not an MP4
+  holding H.264", in the app's language.
+
+Measured on the emulator (Android 15, `c2.goldfish.h264.decoder`):
+
+| Clip | Result | Load time |
+| --- | --- | --- |
+| 320×240, 30 fps, 2 s, baseline | 60 frames; colours as the source | 266 ms |
+| 250×190 (coded 256×192), 24 fps, 3 s, High, 3 B-frames | 72 frames, in presentation order (no reordering warning), cropped to 250×190 | 66 ms |
+| 160×120, 30 fps, 25 s | stopped at the 600-frame cap, as on the desktop | — |
+| First 30 KB of an MP4; 4 KB of random bytes; the first half of a `faststart` MP4 | refused at the container, before any decoding | immediate |
+| Valid container, H.264 overwritten every 37 bytes from 4 KB on | refused when the codec stalled ("stopped answering for 2 s"); before that check, it held the engine for the full 60 s | 2.2 s |
+
+Not yet verified on a real device: every number above is the emulator's
+software decoder.
+
+While a video decodes, the engine draws nothing else; a long one on a
+slow device can make leaving the home screen wait up to 5 s for the
+engine (`EngineRunner.detachSurfaceBlocking`), after which the screen goes
+on without it.

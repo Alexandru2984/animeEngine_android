@@ -9,10 +9,11 @@
 //! the scenes folder, an asset in the library, a file to import that the
 //! app copied into its cache.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use anima_engine::config::CharacterConfig;
+use anima_engine::config::{AppConfig, CharacterConfig};
 use anima_engine::constants::MAX_ENTITIES;
 use anima_engine::scenes::{self, SavedScene};
 use anima_engine::{asset_library, scene_file, scene_thumb};
@@ -139,13 +140,13 @@ enum Order {
     Back,
 }
 
-/// The engine settings the app shows. All of them do something here.
+/// The engine settings the app shows. All of them do something here: the
+/// little effects and greetings, which do not (`apply_settings`), are left
+/// as the config has them, for a backup to take back to the desktop.
 #[derive(Debug, Deserialize, serde::Serialize, PartialEq)]
 struct Settings {
     playback: bool,
     reduced_motion: bool,
-    little_effects: bool,
-    greet: bool,
     bump: bool,
     frame_rate: anima_engine::pacing::FrameRate,
 }
@@ -233,14 +234,14 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
         Request::SaveScene { name } => {
             let name = name_from(&name)?;
             engine.flush();
-            scenes::save_in(&scenes::dir(), &name, &engine.scene).map_err(|e| e.to_string())?;
+            scenes::save_in(&scenes::dir(), &name, &engine.scene).map_err(|e| e.said())?;
             engine.config.global.active_scene = Some(name);
             engine.save()?;
             list_scenes(engine)
         }
         Request::OpenScene { path } => {
             let path = scene_path(&path)?;
-            let saved = scenes::load(&path).map_err(|e| e.to_string())?;
+            let saved = scenes::load(&path).map_err(|e| e.said())?;
             open(engine, &saved)?;
             state(engine)
         }
@@ -250,17 +251,17 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
         }
         Request::DuplicateScene { path } => {
             let path = scene_path(&path)?;
-            let mut saved = scenes::load(&path).map_err(|e| e.to_string())?;
+            let mut saved = scenes::load(&path).map_err(|e| e.said())?;
             let dir = scenes::dir();
             saved.name = scenes::free_name(&scenes::list_in(&dir), &saved.name);
-            let copy = scenes::write_in(&dir, &saved).map_err(|e| e.to_string())?;
+            let copy = scenes::write_in(&dir, &saved).map_err(|e| e.said())?;
             let _ = std::fs::copy(scene_thumb::path_for(&path), scene_thumb::path_for(&copy));
             list_scenes(engine)
         }
         Request::DeleteScene { path } => {
             let path = scene_path(&path)?;
             let name = scenes::load(&path).ok().map(|s| s.name);
-            scenes::delete(&path).map_err(|e| e.to_string())?;
+            scenes::delete(&path).map_err(|e| e.said())?;
             if name.is_some() && engine.config.global.active_scene == name {
                 engine.config.global.active_scene = None;
                 engine.save()?;
@@ -277,8 +278,7 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             };
             let thumb =
                 scene_thumb::render(&engine.scene).and_then(|i| scene_thumb::encode(&i).ok());
-            let done =
-                scene_file::export(&saved, thumb.as_deref(), &to).map_err(|e| e.to_string())?;
+            let done = scene_file::export(&saved, thumb.as_deref(), &to).map_err(|e| e.said())?;
             json!({
                 "characters": done.characters,
                 "scripts_left_out": done.scripts_left_out,
@@ -297,15 +297,15 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
                 })
                 .collect();
             let count = saved.len();
-            scene_file::backup::back_up(&engine.config, &saved, &to).map_err(|e| e.to_string())?;
+            scene_file::backup::back_up(&engine.config, &saved, &to).map_err(|e| e.said())?;
             json!({ "scenes": count })
         }
         Request::Restore { from } => {
             let from = in_cache(cache, &from)?;
             engine.flush();
             let into = scene_file::fresh_dir(&scene_file::imports_dir(), "backup");
-            let restored = scene_file::backup::read(&from, &into).map_err(|e| e.to_string())?;
-            let count = scene_file::backup::put_in_place(restored).map_err(|e| e.to_string())?;
+            let restored = scene_file::backup::read(&from, &into).map_err(|e| e.said())?;
+            let count = scene_file::backup::put_in_place(restored).map_err(|e| e.said())?;
             reload(engine);
             json!({ "scenes": count })
         }
@@ -323,8 +323,6 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             let global = &mut engine.config.global;
             global.playback_enabled = s.playback;
             global.reduced_motion = s.reduced_motion;
-            global.little_effects = s.little_effects;
-            global.characters_greet = s.greet;
             global.characters_bump = s.bump;
             global.frame_rate = s.frame_rate;
             apply_settings(&mut engine.scene, &engine.config);
@@ -363,8 +361,6 @@ fn settings(engine: &Engine) -> Value {
     json!(Settings {
         playback: g.playback_enabled,
         reduced_motion: g.reduced_motion,
-        little_effects: g.little_effects,
-        greet: g.characters_greet,
         bump: g.characters_bump,
         frame_rate: g.frame_rate,
     })
@@ -464,7 +460,7 @@ fn add(engine: &mut Engine, path: &str) -> Result<(), String> {
         let i = engine
             .scene
             .add_entity_from_path(&path, at.0, at.1)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.said())?;
         // A built-in character by its name in the app's language, as the
         // desktop names the first run's.
         if let Some(name) = demo_name(&path) {
@@ -524,7 +520,7 @@ fn list_scenes(engine: &Engine) -> Value {
 }
 
 fn rename_scene(engine: &mut Engine, path: &Path, name: &str) -> Result<(), String> {
-    let mut saved = scenes::load(path).map_err(|e| e.to_string())?;
+    let mut saved = scenes::load(path).map_err(|e| e.said())?;
     if saved.name == name {
         return Ok(());
     }
@@ -533,9 +529,9 @@ fn rename_scene(engine: &mut Engine, path: &Path, name: &str) -> Result<(), Stri
         &mut saved.name,
         scenes::free_name(&scenes::list_in(&dir), name),
     );
-    let renamed = scenes::write_in(&dir, &saved).map_err(|e| e.to_string())?;
+    let renamed = scenes::write_in(&dir, &saved).map_err(|e| e.said())?;
     let _ = std::fs::rename(scene_thumb::path_for(path), scene_thumb::path_for(&renamed));
-    scenes::delete(path).map_err(|e| e.to_string())?;
+    scenes::delete(path).map_err(|e| e.said())?;
     if engine.config.global.active_scene.as_deref() == Some(old.as_str()) {
         engine.config.global.active_scene = Some(saved.name);
         engine.save()?;
@@ -546,8 +542,7 @@ fn rename_scene(engine: &mut Engine, path: &Path, name: &str) -> Result<(), Stri
 /// An `.animascene` goes on the shelf, under a free name; an `.animachar`
 /// joins the scene.
 fn import_scene(engine: &mut Engine, file: &Path) -> Result<Value, String> {
-    let imported =
-        scene_file::import(file, &scene_file::imports_dir()).map_err(|e| e.to_string())?;
+    let imported = scene_file::import(file, &scene_file::imports_dir()).map_err(|e| e.said())?;
     if imported.character {
         if engine.scene.entities.len() + imported.scene.characters.len() > MAX_ENTITIES {
             scene_file::forget_unpacked(imported.dir.as_deref());
@@ -569,7 +564,7 @@ fn import_scene(engine: &mut Engine, file: &Path) -> Result<Value, String> {
     let dir = scenes::dir();
     let mut saved = imported.scene;
     saved.name = scenes::free_name(&scenes::list_in(&dir), &saved.name);
-    let path = scenes::write_in(&dir, &saved).map_err(|e| e.to_string())?;
+    let path = scenes::write_in(&dir, &saved).map_err(|e| e.said())?;
     if let Some(image) = imported.thumbnail {
         if let Ok(png) = scene_thumb::encode(&image) {
             let _ = anima_engine::util::atomic_write_bytes(&scene_thumb::path_for(&path), &png);
@@ -586,6 +581,8 @@ fn import_scene(engine: &mut Engine, file: &Path) -> Result<Value, String> {
 /// The library's pictures and animations, with the built-in demo
 /// characters first.
 fn library(engine: &Engine) -> Value {
+    let used = used_files(engine);
+    let in_use = |path: &Path| used.contains(&canonical(path));
     let mut items = Vec::new();
     let demo = anima_engine::demo::dir();
     if let Ok(read) = std::fs::read_dir(&demo) {
@@ -603,7 +600,7 @@ fn library(engine: &Engine) -> Value {
                 "path": dir.to_string_lossy(),
                 "kind": "demo",
                 "thumbnail": first_frame(&dir).map(|p| p.to_string_lossy().into_owned()),
-                "in_use": in_use(engine, &dir),
+                "in_use": in_use(&dir),
             }));
         }
     }
@@ -617,7 +614,7 @@ fn library(engine: &Engine) -> Value {
                 "path": path.to_string_lossy(),
                 "kind": asset.kind,
                 "thumbnail": thumb.map(|p| p.to_string_lossy().into_owned()),
-                "in_use": in_use(engine, &path),
+                "in_use": in_use(&path),
             }));
         }
     }
@@ -651,22 +648,42 @@ fn first_frame(dir: &Path) -> Option<PathBuf> {
 }
 
 /// Whether a character of the scene or of a saved scene shows `path`.
-fn in_use(engine: &Engine, path: &Path) -> bool {
-    let shows = |c: &CharacterConfig| {
-        Path::new(&c.asset_path) == path
-            || c.animations
-                .values()
-                .any(|s| Path::new(&s.asset_path) == path)
+/// Every file a character shows — in the scene on screen or a saved one —
+/// as one name each. The config keeps a path as it was added: through the
+/// link Android's app directory is reached by (`/data/user/0` is
+/// `/data/data`), resolved, or a built-in's `assets/demo/…`; the library
+/// lists the same file under the directory the app was given.
+fn used_files(engine: &Engine) -> HashSet<PathBuf> {
+    let mut used = HashSet::new();
+    let mut add = |c: &CharacterConfig| {
+        for asset in
+            std::iter::once(&c.asset_path).chain(c.animations.values().map(|s| &s.asset_path))
+        {
+            used.insert(canonical(&AppConfig::resolve_asset_path(asset)));
+        }
     };
-    engine.scene.to_character_configs().iter().any(shows)
-        || scenes::list_in(&scenes::dir())
-            .iter()
-            .filter_map(|entry| scenes::load(&entry.path).ok())
-            .any(|saved| saved.characters.iter().any(shows))
+    engine
+        .scene
+        .to_character_configs()
+        .iter()
+        .for_each(&mut add);
+    for saved in scenes::list_in(&scenes::dir())
+        .iter()
+        .filter_map(|entry| scenes::load(&entry.path).ok())
+    {
+        saved.characters.iter().for_each(&mut add);
+    }
+    used
 }
 
-/// Copy `from` into the library's `imported/` folder as `name`, once it is
-/// a file the engine takes.
+/// `path` with every link resolved, or as it is when it cannot be.
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Copy `from` into the library as `name`, once it is a file the engine
+/// takes. Into the library's own folder: its `imported/` is the desktop's,
+/// for files dropped straight on the scene, and the library leaves it out.
 fn import_asset(engine: &Engine, from: &Path, name: &str) -> Result<PathBuf, String> {
     let root = engine
         .library_root
@@ -674,9 +691,8 @@ fn import_asset(engine: &Engine, from: &Path, name: &str) -> Result<PathBuf, Str
         .ok_or("the library could not be created")?;
     anima_engine::drop_validate::pre_validate_dropped_file(from).map_err(|m| m.said())?;
     let name = file_name_from(name, from)?;
-    let dir = root.join("imported");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let to = free_file(&dir, &name);
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    let to = free_file(root, &name);
     std::fs::copy(from, &to).map_err(|e| format!("the file could not be copied: {e}"))?;
     Ok(to)
 }
@@ -730,7 +746,7 @@ fn delete_asset(engine: &Engine, path: &str) -> Result<(), String> {
         .as_ref()
         .ok_or("the library could not be created")?;
     let path = inside(root, Path::new(path)).ok_or("not an asset of the library")?;
-    if in_use(engine, &path) {
+    if used_files(engine).contains(&canonical(&path)) {
         return Err("a scene still shows it".into());
     }
     if path.is_dir() {
@@ -978,6 +994,93 @@ mod tests {
         s["reduced_motion"] = json!(false);
         s["frame_rate"] = json!("smooth");
         ask(&mut e, json!({"op": "set_settings", "settings": s})).unwrap();
+    }
+
+    #[test]
+    fn what_android_does_not_draw_is_left_as_the_config_has_it() {
+        let mut e = engine();
+        e.config.global.little_effects = true;
+        e.config.global.characters_greet = true;
+        let s = ask(&mut e, json!({"op": "settings"})).unwrap();
+        assert!(s.get("little_effects").is_none() && s.get("greet").is_none());
+        ask(&mut e, json!({"op": "set_settings", "settings": s})).unwrap();
+        // Kept for a backup to take back to the desktop.
+        assert!(e.config.global.little_effects && e.config.global.characters_greet);
+    }
+
+    #[test]
+    fn an_imported_file_is_in_the_library_until_deleted() {
+        crate::test_dirs();
+        let engine = Engine::load();
+        let cache = anima_engine::util::app_dirs()
+            .unwrap()
+            .cache_dir()
+            .to_path_buf();
+        std::fs::create_dir_all(&cache).unwrap();
+        let from = cache.join("incoming-test.png");
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 40, 90, 255]))
+            .save(&from)
+            .unwrap();
+        let path = import_asset(&engine, &from, "My pet!.png").unwrap();
+        let listed = |engine: &Engine| {
+            library(engine)["assets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["path"].as_str() == Some(path.to_str().unwrap()))
+        };
+        assert!(listed(&engine), "{} is not listed", path.display());
+        delete_asset(&engine, path.to_str().unwrap()).unwrap();
+        assert!(!listed(&engine));
+    }
+
+    /// Android's app directory is reached through a link (`/data/user/0` is
+    /// `/data/data`): the scene keeps the file under one name, the library
+    /// lists it under the other, and it is the same file — in use.
+    #[test]
+    #[cfg(unix)]
+    fn a_file_the_scene_shows_under_another_name_is_in_use() {
+        crate::test_dirs();
+        let mut engine = Engine::load();
+        let cache = anima_engine::util::app_dirs()
+            .unwrap()
+            .cache_dir()
+            .to_path_buf();
+        std::fs::create_dir_all(&cache).unwrap();
+        let from = cache.join("linked-test.png");
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([20, 140, 90, 255]))
+            .save(&from)
+            .unwrap();
+        let path = import_asset(&engine, &from, "linked.png").unwrap();
+        let link = cache.join("library-link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(path.parent().unwrap(), &link).unwrap();
+
+        let mut characters = engine.scene.to_character_configs();
+        let mut shown = characters[0].clone();
+        shown.id = "linked".into();
+        shown.asset_path = link
+            .join(path.file_name().unwrap())
+            .to_string_lossy()
+            .into_owned();
+        characters.push(shown);
+        engine.scene.reset_to_configs(&characters);
+
+        let entry = library(&engine)["assets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["path"].as_str() == Some(path.to_str().unwrap()))
+            .cloned()
+            .unwrap();
+        assert_eq!(entry["in_use"], true);
+        assert!(delete_asset(&engine, path.to_str().unwrap()).is_err());
+        assert!(path.exists());
+
+        characters.pop();
+        engine.scene.reset_to_configs(&characters);
+        delete_asset(&engine, path.to_str().unwrap()).unwrap();
+        std::fs::remove_file(&link).unwrap();
     }
 
     #[test]

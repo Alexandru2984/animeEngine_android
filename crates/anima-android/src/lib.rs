@@ -13,6 +13,8 @@ mod commands;
 mod engine;
 mod floating;
 mod registry;
+#[cfg(target_os = "android")]
+mod video;
 
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
@@ -89,6 +91,9 @@ fn init(
         return Err("the engine was already set up with other directories".into());
     }
     anima_engine::i18n::init(locale);
+    // MP4 characters, decoded by the system's MediaCodec.
+    #[cfg(target_os = "android")]
+    anima_engine::animation::video_loader::set_decoder(video::new_decoder);
     anima_engine::demo::generate_assets();
     tracing::info!(
         "animaEngine {} ready (locale {})",
@@ -138,6 +143,19 @@ pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_init(
             locale.as_deref(),
             verbose != 0,
         )
+    })
+}
+
+/// Speak `locale` from now on: the app's language changed.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_setLocale(
+    mut env: JNIEnv,
+    _class: JClass,
+    locale: JString,
+) {
+    guard(&mut env, (), |env| {
+        anima_engine::i18n::set_locale(&string(env, &locale)?);
+        Ok(())
     })
 }
 

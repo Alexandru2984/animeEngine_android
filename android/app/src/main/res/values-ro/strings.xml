@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The engine's language (src/i18n): the one these screens are in. -->
+    <string name="engine_language">ro</string>
     <string name="preview_description">Previzualizarea scenei. Trage un personaj ca să-l muți sau să-l arunci; personajele care urmăresc cursorul îți urmăresc degetul.</string>
     <string name="engine_starting">Se pornește motorul…</string>
     <string name="engine_failed">Motorul s-a oprit: %1$s</string>
@@ -49,6 +51,10 @@
         <item quantity="other">%d de cadre/s</item>
     </plurals>
     <string name="inspector_position">Mută</string>
+    <string name="inspector_move_left">Mută la stânga</string>
+    <string name="inspector_move_up">Mută în sus</string>
+    <string name="inspector_move_down">Mută în jos</string>
+    <string name="inspector_move_right">Mută la dreapta</string>
     <string name="inspector_visible">Vizibil</string>
     <string name="inspector_playing">Animat</string>
     <string name="inspector_physics">Gravitație</string>
@@ -86,6 +92,8 @@
     <string name="library_imported_label">Importat</string>
     <string name="library_added">%1$s a fost adăugat în scenă.</string>
     <string name="library_imported">%1$s a fost importat.</string>
+    <string name="library_video">Video</string>
+    <string name="library_delete_action">Șterge %1$s</string>
     <string name="library_delete_title">Ștergi %1$s?</string>
     <string name="library_delete_text">Fișierul este eliminat din aplicație. Nicio scenă nu îl folosește.</string>
 
@@ -99,8 +107,6 @@
     <string name="settings_scene">Scenă</string>
     <string name="settings_playback">Animațiile rulează</string>
     <string name="settings_reduced_motion">Reduce mișcarea</string>
-    <string name="settings_little_effects">Efecte mici (inimioare, scântei)</string>
-    <string name="settings_greet">Personajele se salută</string>
     <string name="settings_bump">Personajele se ciocnesc</string>
     <string name="settings_frame_rate">Rata de cadre</string>
     <string name="frame_rate_smooth">Fluidă (aproximativ 60 pe secundă)</string>
@@ -126,6 +132,10 @@
     </plurals>
     <string name="settings_about">Despre</string>
     <string name="settings_version">Versiunea %1$s</string>
+    <string name="settings_privacy">Confidențialitate</string>
+    <string name="settings_privacy_text">Aplicația nu are acces la internet: scenele și imaginile tale rămân pe acest dispozitiv.</string>
+    <string name="settings_licences_hint">animaEngine are licența MIT; programele cu care e construit, licențele lor.</string>
+    <string name="licences_title">Licențe open-source</string>
 
     <string name="error_file">Fișierul nu a putut fi citit sau scris: %1$s</string>
     <string name="error_file_too_big">Fișierul are mai mult de %1$d MB.</string>

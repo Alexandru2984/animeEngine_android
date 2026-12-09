@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.os.Build
 import android.os.PowerManager
 import android.util.SizeF
@@ -14,6 +15,7 @@ import eu.animaengine.android.data.Transfers
 import eu.animaengine.android.engine.EngineClient
 import eu.animaengine.android.engine.EngineRunner
 import eu.animaengine.android.engine.FrameRate
+import eu.animaengine.android.engine.NativeEngine
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
@@ -78,6 +80,13 @@ class AnimaApp : Application() {
             resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels
         }
         return SizeF(minOf(w, h) / density, maxOf(w, h) / density)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The screens take the new language up as they are made again; the
+        // engine's messages, from the process's start, are told.
+        NativeEngine.followLanguage(this)
     }
 
     /** Pace every runtime as the engine's frame-rate setting says, now [rate]. */

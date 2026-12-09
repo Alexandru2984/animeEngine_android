@@ -3,11 +3,11 @@ pub mod cache;
 pub mod frame;
 pub mod gif_loader;
 pub mod loader;
-#[cfg(feature = "video")]
+#[cfg(feature = "mp4")]
 mod mp4_guard;
 pub mod png_sequence;
 pub mod spritesheet;
-#[cfg(feature = "video")]
+#[cfg(feature = "mp4")]
 pub mod video_loader;
 pub mod webp_loader;
 

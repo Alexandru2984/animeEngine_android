@@ -15,6 +15,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val WALLPAPER = "wallpaper"
     const val FLOATING = "floating"
+    const val LICENCES = "licences"
 }
 
 /** The screen the app opens on. */
@@ -70,13 +71,20 @@ fun AnimaNavHost(start: StartScreen = StartScreen.HOME, onExit: () -> Unit = {})
             )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(viewModel = viewModel(), onBack = { nav.popBackStack() })
+            SettingsScreen(
+                viewModel = viewModel(),
+                onBack = { nav.popBackStack() },
+                onLicences = { nav.navigate(Routes.LICENCES) },
+            )
         }
         composable(Routes.WALLPAPER) {
             WallpaperScreen(viewModel = viewModel(), onBack = back)
         }
         composable(Routes.FLOATING) {
             FloatingScreen(viewModel = viewModel(), onBack = back)
+        }
+        composable(Routes.LICENCES) {
+            LicencesScreen(viewModel = viewModel(), onBack = { nav.popBackStack() })
         }
     }
 }

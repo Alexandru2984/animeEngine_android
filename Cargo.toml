@@ -110,7 +110,11 @@ desktop = [
 # dependency — the largest native memory-safety attack surface. A build
 # without it recognises MP4 drops but reports that video wasn't compiled
 # in, instead of decoding them.
-video = ["dep:openh264", "dep:mp4"]
+video = ["mp4", "dep:openh264"]
+# MP4 demuxing alone (the pure-Rust `mp4` crate, walked by `mp4_guard`),
+# for a platform that decodes H.264 itself: the Android library gives the
+# system's MediaCodec (`video_loader::set_decoder`). Part of `video`.
+mp4 = ["dep:mp4"]
 # Sound playback for behavior scripts, via `rodio` -> `cpal` -> ALSA. On by
 # default, and droppable for the same reason `video` is: it is a native
 # system dependency (needs `libasound2-dev` to build), and the BSD / Windows

@@ -23,7 +23,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -150,7 +149,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onLicences: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -168,7 +167,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 
     Scaffold(
         topBar = { BackTopBar(stringResource(R.string.settings_title), onBack) },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MessageHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             Section(stringResource(R.string.settings_appearance))
@@ -207,12 +206,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     }
                     ToggleRow(stringResource(R.string.settings_reduced_motion), engine.reducedMotion) {
                         viewModel.changeEngine(engine.copy(reducedMotion = it))
-                    }
-                    ToggleRow(stringResource(R.string.settings_little_effects), engine.littleEffects) {
-                        viewModel.changeEngine(engine.copy(littleEffects = it))
-                    }
-                    ToggleRow(stringResource(R.string.settings_greet), engine.greet) {
-                        viewModel.changeEngine(engine.copy(greet = it))
                     }
                     ToggleRow(stringResource(R.string.settings_bump), engine.bump) {
                         viewModel.changeEngine(engine.copy(bump = it))
@@ -258,6 +251,15 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.app_name)) },
                 supportingContent = { Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)) },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_privacy)) },
+                supportingContent = { Text(stringResource(R.string.settings_privacy_text)) },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.licences_title)) },
+                supportingContent = { Text(stringResource(R.string.settings_licences_hint)) },
+                modifier = Modifier.clickable(onClick = onLicences),
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.action_diagnostics)) },
