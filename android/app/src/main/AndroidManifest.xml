@@ -14,6 +14,14 @@
         android:name="android.software.live_wallpaper"
         android:required="false" />
 
+    <!-- The floating characters, and nothing else: windows above other
+         apps (the user allows it in Android's settings), kept while the user
+         wants them by a foreground service with its notification. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- allowBackup="false" turns every backup off before Android 12; from
          12 on, data_extraction_rules keeps the scene out of cloud backups
          and lets it move to a new phone. -->
@@ -60,6 +68,17 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/wallpaper" />
+        </service>
+
+        <!-- The floating characters: started by the user from the app, never
+             by the system (docs/android/floating.md). -->
+        <service
+            android:name=".floating.FloatingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the user's animated characters in small windows above other apps, while the user keeps them on; paused or stopped from its notification." />
         </service>
     </application>
 </manifest>

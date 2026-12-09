@@ -65,6 +65,17 @@ fun Section(title: String) {
 }
 
 /** Show each message of [messages] in [host]: what the engine refused, and why. */
+/** A line explaining what is above it, quieter than it. */
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
 @Composable
 fun ShowMessages(messages: Flow<String>, host: SnackbarHostState) {
     LaunchedEffect(messages, host) {

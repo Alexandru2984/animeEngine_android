@@ -22,6 +22,7 @@ use anima_engine::scripting::{ScriptContext, ScriptHost};
 use anima_engine::undo::UndoHistory;
 
 use crate::backdrop::Backdrop;
+use crate::floating::Floating;
 
 /// How many frames in a row may find the surface lost or outdated before
 /// the renderer is built again from the window; and how many rebuilds
@@ -105,6 +106,9 @@ pub struct Engine {
     /// What is drawn behind the characters: a wallpaper's colour or
     /// picture. Made into a texture for each surface it gets.
     backdrop: Backdrop,
+    /// The floating characters' windows, when this instance shows the
+    /// scene that way (`crate::floating`) rather than on one surface.
+    pub(crate) floating: Option<Floating>,
 }
 
 /// How a scene is drawn on a surface: `units` is the surface's size in
@@ -191,7 +195,23 @@ impl Engine {
             editable: true,
             watcher: None,
             backdrop: Backdrop::None,
+            floating: None,
         }
+    }
+
+    /// Show the scene as floating characters, each in a window of its
+    /// own, at `density` pixels a scene unit. The stage is the display.
+    pub fn start_floating(&mut self, density: f32) {
+        self.floating = Some(Floating::new(sane_density(density)));
+    }
+
+    /// A finger at `x`,`y` display pixels, on a floating character's
+    /// window: the whole gesture, wherever the window is.
+    pub fn floating_pointer(&mut self, action: PointerAction, x: f32, y: f32) {
+        let Some(at) = self.floating.as_ref().map(|f| f.to_scene(x, y)) else {
+            return;
+        };
+        self.pointer_at(action, at);
     }
 
     /// The saved scene, only to be shown — a wallpaper. It never writes
@@ -344,7 +364,7 @@ impl Engine {
         self.view = None;
         let density = sane_density(density);
         let layout = Layout::of((width, height), density, self.stage);
-        let renderer = build_renderer(&window, layout)?;
+        let renderer = build_renderer(&window, layout.units, layout.scale)?;
         let info = renderer.shared.adapter.get_info();
         tracing::info!(
             "Surface attached: {width}x{height} px, {}x{} units at {:.3} px each, {:?} on {}",
@@ -434,14 +454,20 @@ impl Engine {
         let Some(layout) = self.view.as_ref().map(|v| v.layout) else {
             return;
         };
-        let at = layout.to_scene(x, y);
+        self.pointer_at(action, layout.to_scene(x, y));
+    }
+
+    /// A finger at `at`, in scene units ([`Self::pointer`]).
+    fn pointer_at(&mut self, action: PointerAction, at: (f32, f32)) {
         let at = (at.0.is_finite() && at.1.is_finite()).then_some(at);
         let now = Instant::now();
         match (action, at) {
             (PointerAction::Down, Some(at)) => {
                 self.pointer = Some(at);
                 if let Some(idx) = self.scene.entity_at_point(at.0, at.1) {
-                    self.undo.input(&self.scene, &self.selection, now);
+                    if self.editable {
+                        self.undo.input(&self.scene, &self.selection, now);
+                    }
                     multi::press_on(
                         &mut self.scene,
                         &mut self.selection,
@@ -457,7 +483,9 @@ impl Engine {
             (PointerAction::Move, Some(at)) => {
                 self.pointer = Some(at);
                 if self.drag.is_dragging() {
-                    self.undo.input(&self.scene, &self.selection, now);
+                    if self.editable {
+                        self.undo.input(&self.scene, &self.selection, now);
+                    }
                     multi::drag_to(&mut self.scene, &self.selection, &mut self.drag, at, None);
                 }
             }
@@ -499,16 +527,13 @@ impl Engine {
         if !self.running {
             return Ok(false);
         }
-        if self.view.is_none() {
+        if self.view.is_none() && self.floating.is_none() {
             return Ok(false);
         }
         self.follow_saves();
-        let Some(view) = self.view.as_mut() else {
+        let Some((w, h)) = self.scene_size() else {
             return Ok(false);
         };
-        let (w, h) = self
-            .stage
-            .unwrap_or((view.layout.units.0 as f32, view.layout.units.1 as f32));
         let bounds = DesktopBounds::from_size(w, h);
         let scripts = self.library_root.as_deref().map(|root| ScriptContext {
             host: &mut self.scripts,
@@ -518,6 +543,14 @@ impl Engine {
         self.scene.tick(bounds, self.pointer, scripts);
         self.scene.fade_step(Instant::now());
 
+        if let Some(floating) = self.floating.as_mut() {
+            floating.plan(&self.scene);
+            floating.draw(&mut self.scene)?;
+            self.frames_drawn += 1;
+        }
+        let Some(view) = self.view.as_mut() else {
+            return Ok(true);
+        };
         let renderer = &mut view.renderer;
         renderer.prune_stale_textures(&self.scene.entities);
         for entity in &mut self.scene.entities {
@@ -587,7 +620,7 @@ impl Engine {
             view.rebuilds += 1;
             view.losses = 0;
             tracing::warn!("Surface lost repeatedly; rebuilding the renderer");
-            match build_renderer(&view.window, view.layout) {
+            match build_renderer(&view.window, view.layout.units, view.layout.scale) {
                 Ok(renderer) => {
                     view.renderer = renderer;
                     let backdrop = self.backdrop_frame();
@@ -664,6 +697,9 @@ impl Engine {
             }
             None => out.push("surface=none".into()),
         }
+        if let Some(floating) = &self.floating {
+            out.push(format!("floating_windows={}", floating.attached()));
+        }
         out.join("\n")
     }
 }
@@ -673,7 +709,6 @@ fn anima_engine_version() -> &'static str {
 }
 
 /// A density to divide by: the system's, or 1 for one that makes no sense.
-#[cfg(any(test, target_os = "android"))]
 fn sane_density(density: f32) -> f32 {
     if density.is_finite() && density >= 0.5 {
         density
@@ -711,21 +746,21 @@ fn to_units(width: u32, height: u32, density: f32) -> (u32, u32) {
     (unit(width), unit(height))
 }
 
+/// A renderer for `window`, `units` scene units at `scale` pixels each.
 #[cfg(target_os = "android")]
-fn build_renderer(
+pub(crate) fn build_renderer(
     window: &ndk::native_window::NativeWindow,
-    layout: Layout,
+    units: (u32, u32),
+    scale: f32,
 ) -> Result<WgpuRenderer, String> {
     let make = |instance: &wgpu::Instance| -> anima_engine::Result<wgpu::Surface<'static>> {
         // The surface holds its own reference to the window, so the
         // window lives as long as the surface does.
         Ok(instance.create_surface(crate::android::Window(window.clone()))?)
     };
-    let mut renderer = WgpuRenderer::with_surface_from(&make, layout.units.0, layout.units.1)
+    let mut renderer = WgpuRenderer::with_surface_from(&make, units.0, units.1)
         .map_err(|e| format!("the renderer could not start: {e}"))?;
-    renderer
-        .primary
-        .set_pixel_scale(&renderer.shared, layout.scale);
+    renderer.primary.set_pixel_scale(&renderer.shared, scale);
     Ok(renderer)
 }
 

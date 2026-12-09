@@ -28,9 +28,10 @@ enum class ThemeMode(val key: String) {
 }
 
 /**
- * The app's own settings, kept with DataStore: how the app looks, and
- * what the live wallpaper shows behind the scene. One instance a process
- * (`AnimaApp.settings`), shared by the app and the wallpaper.
+ * The app's own settings, kept with DataStore: how the app looks, what
+ * the live wallpaper shows behind the scene, and how the scene takes
+ * touches there and floating. One instance a process (`AnimaApp.settings`),
+ * shared by the app, the wallpaper and the floating characters.
  */
 class AppSettings(private val context: Context) {
     private val theme = stringPreferencesKey("theme")
@@ -40,6 +41,7 @@ class AppSettings(private val context: Context) {
     private val backdropBottom = intPreferencesKey("wallpaper_bottom")
     private val pictureVersion = longPreferencesKey("wallpaper_picture")
     private val wallpaperTouch = booleanPreferencesKey("wallpaper_touch")
+    private val floatingTouch = booleanPreferencesKey("floating_touch")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { ThemeMode.of(it[theme]) }
 
@@ -78,6 +80,16 @@ class AppSettings(private val context: Context) {
 
     suspend fun setWallpaperTouches(on: Boolean) {
         context.dataStore.edit { it[wallpaperTouch] = on }
+    }
+
+    /**
+     * Whether a finger on a floating character picks it up (on unless turned
+     * off), or goes through to the app below.
+     */
+    val floatingTouches: Flow<Boolean> = context.dataStore.data.map { it[floatingTouch] ?: true }.distinctUntilChanged()
+
+    suspend fun setFloatingTouches(on: Boolean) {
+        context.dataStore.edit { it[floatingTouch] = on }
     }
 
     private fun backdropOf(prefs: Preferences): WallpaperBackdrop {

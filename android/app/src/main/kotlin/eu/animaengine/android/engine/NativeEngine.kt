@@ -110,6 +110,40 @@ object NativeEngine {
      */
     @JvmStatic
     external fun importBackdrop(from: String): String
+
+    /** Show the scene as floating characters, at [density] pixels a dp; the stage is the display. */
+    @JvmStatic
+    external fun startFloating(handle: Long, density: Float)
+
+    /**
+     * Where the floating characters' windows go, if that changed since last
+     * asked: `[x, y, width, height, layer]` a slot, in display pixels, a
+     * width of 0 for no window, a layer of 0 for the one farthest back.
+     * Null when nothing changed.
+     */
+    @JvmStatic
+    external fun floatingWindows(handle: Long): IntArray?
+
+    /** The name of the character in the floating window [slot], for screen readers. */
+    @JvmStatic
+    external fun floatingName(handle: Long, slot: Int): String?
+
+    @JvmStatic
+    external fun attachWindow(handle: Long, slot: Int, surface: Surface, width: Int, height: Int)
+
+    @JvmStatic
+    external fun resizeWindow(handle: Long, slot: Int, width: Int, height: Int)
+
+    /** Let go of the floating window [slot]'s surface: before it is destroyed. */
+    @JvmStatic
+    external fun detachWindow(handle: Long, slot: Int)
+
+    /** A finger on a floating window: a `MotionEvent` action, at display pixels. */
+    @JvmStatic
+    external fun floatingPointer(handle: Long, action: Int, x: Float, y: Float)
+
+    /** As many characters as float at once (`floating::MAX_FLOATING`). */
+    const val MAX_FLOATING = 8
 }
 
 /** Where the engine keeps its files: all inside the app's private storage. */

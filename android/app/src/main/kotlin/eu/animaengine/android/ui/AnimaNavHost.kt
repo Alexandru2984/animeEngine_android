@@ -14,17 +14,26 @@ private object Routes {
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
     const val WALLPAPER = "wallpaper"
+    const val FLOATING = "floating"
+}
+
+/** The screen the app opens on. */
+enum class StartScreen(internal val route: String) {
+    HOME(Routes.HOME),
+    WALLPAPER(Routes.WALLPAPER),
+    FLOATING(Routes.FLOATING),
 }
 
 /**
  * The app's screens, from home — or, opened by the wallpaper picker's
- * settings button, from the wallpaper's, where going back leaves ([onExit]).
+ * settings button or the floating characters' notification, from that
+ * screen, where going back leaves ([onExit]).
  */
 @Composable
-fun AnimaNavHost(openWallpaper: Boolean = false, onExit: () -> Unit = {}) {
+fun AnimaNavHost(start: StartScreen = StartScreen.HOME, onExit: () -> Unit = {}) {
     val nav = rememberNavController()
     val back: () -> Unit = { if (!nav.popBackStack()) onExit() }
-    NavHost(navController = nav, startDestination = if (openWallpaper) Routes.WALLPAPER else Routes.HOME) {
+    NavHost(navController = nav, startDestination = start.route) {
         composable(Routes.HOME) {
             HomeScreen(
                 viewModel = viewModel(),
@@ -32,6 +41,7 @@ fun AnimaNavHost(openWallpaper: Boolean = false, onExit: () -> Unit = {}) {
                 onScenes = { nav.navigate(Routes.SCENES) },
                 onLibrary = { nav.navigate(Routes.LIBRARY) },
                 onWallpaper = { nav.navigate(Routes.WALLPAPER) },
+                onFloating = { nav.navigate(Routes.FLOATING) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
             )
         }
@@ -64,6 +74,9 @@ fun AnimaNavHost(openWallpaper: Boolean = false, onExit: () -> Unit = {}) {
         }
         composable(Routes.WALLPAPER) {
             WallpaperScreen(viewModel = viewModel(), onBack = back)
+        }
+        composable(Routes.FLOATING) {
+            FloatingScreen(viewModel = viewModel(), onBack = back)
         }
     }
 }

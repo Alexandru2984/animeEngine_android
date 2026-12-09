@@ -150,6 +150,33 @@
     <string name="wallpaper_touch_section">Atingere</string>
     <string name="wallpaper_touch">Mută personajele cu degetul</string>
     <string name="wallpaper_touch_hint">Ecranul de pornire trimite atingerile și imaginii de fundal, așa că glisarea între pagini poate muta și personajele.</string>
+
+    <!-- Personaje plutitoare -->
+    <string name="floating_title">Personaje plutitoare</string>
+    <string name="floating_channel_description">Apare cât timp personajele plutesc peste alte aplicații, ca să le poți pune pe pauză sau opri.</string>
+    <string name="floating_notification_running">Personajele tale sunt peste aplicații.</string>
+    <string name="floating_notification_paused">Pauză: personajele stau pe loc.</string>
+    <string name="floating_stopped">Lasă personajele să se plimbe peste celelalte aplicații.</string>
+    <string name="floating_running">Personajele tale sunt peste aplicații.</string>
+    <string name="floating_paused">Pauză: personajele stau pe loc peste aplicații.</string>
+    <string name="floating_start">Afișează peste alte aplicații</string>
+    <string name="floating_permission_hint">Pentru asta, Android trebuie să permită animaEngine să afișeze peste alte aplicații. Aplicația folosește permisiunea doar pentru personajele plutitoare.</string>
+    <string name="floating_permission_open">Permite în setările Android</string>
+    <string name="floating_no_permission_screen">Acest dispozitiv nu permite aplicațiilor să afișeze peste altele.</string>
+    <string name="floating_notification_hint">Cât timp plutesc, rămâne o notificare, ca să le poți pune pe pauză sau opri de oriunde.</string>
+    <string name="floating_no_notifications_hint">Notificările sunt oprite pentru animaEngine: oprește personajele de aici sau din lista Android de aplicații active.</string>
+    <string name="floating_touch">Ia personajele cu degetul</string>
+    <string name="floating_touch_on_hint">O atingere pe un personaj sau lângă el ajunge la el, nu la aplicația de dedesubt, așa că un personaj poate acoperi un buton: mută-l sau oprește opțiunea.</string>
+    <string name="floating_touch_off_hint">Fiecare atingere trece la aplicația de dedesubt. De la Android 12, personajele sunt atunci puțin transparente: Android lasă atingerile să treacă doar prin ferestre care sunt.</string>
+    <string name="floating_notes">Bine de știut</string>
+    <plurals name="floating_note_limit">
+        <item quantity="one">Plutește cel mult %1$d personaj: cel din față.</item>
+        <item quantity="few">Plutesc cel mult %1$d personaje: cele din față.</item>
+        <item quantity="other">Plutesc cel mult %1$d de personaje: cele din față.</item>
+    </plurals>
+    <string name="floating_note_scene">Mutarea unui personaj plutitor nu îți schimbă scena; ce salvezi în aplicație apare și peste aplicații.</string>
+    <string name="floating_note_hidden">Android ascunde personajele plutitoare peste unele ecrane proprii, cum ar fi setările și cererile de permisiuni.</string>
+    <string name="action_stop">Oprește</string>
     <string name="backdrop_night">Noapte</string>
     <string name="backdrop_slate">Ardezie</string>
     <string name="backdrop_ocean">Ocean</string>

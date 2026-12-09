@@ -11,13 +11,14 @@ mod android;
 mod backdrop;
 mod commands;
 mod engine;
+mod floating;
 mod registry;
 
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 
 use jni::objects::{JClass, JObject, JString};
-use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jintArray, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 use engine::{Engine, PointerAction};
@@ -322,6 +323,167 @@ pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_call(
         env.new_string(answer)
             .map(|s| s.into_raw())
             .map_err(|e| format!("cannot return the answer: {e}"))
+    })
+}
+
+/// Show the scene as floating characters (`crate::floating`), at
+/// `density` pixels a scene unit; the stage is the display.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_startFloating(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    density: jfloat,
+) {
+    guard(&mut env, (), |_| {
+        registry::with(handle, |e| e.start_floating(density))
+    })
+}
+
+/// Where the floating characters' windows go, when that changed since
+/// last asked: `[x, y, width, height]` a slot in display pixels, a width
+/// of 0 for none. Null when nothing changed.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_floatingWindows(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jintArray {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let rects = registry::with(handle, |e| e.floating.as_mut().and_then(|f| f.windows()))?;
+        let Some(rects) = rects else {
+            return Ok(std::ptr::null_mut());
+        };
+        let array = env
+            .new_int_array(rects.len() as i32)
+            .map_err(|e| format!("cannot return the windows: {e}"))?;
+        env.set_int_array_region(&array, 0, &rects)
+            .map_err(|e| format!("cannot return the windows: {e}"))?;
+        Ok(array.into_raw())
+    })
+}
+
+/// The name of the character the floating window `slot` shows.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_floatingName(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    slot: jint,
+) -> jstring {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let name = registry::with(handle, |e| {
+            let id = e.floating.as_ref()?.character(slot.max(0) as usize)?;
+            let entity = e.scene.entities.iter().find(|en| en.id == id)?;
+            Some(entity.name.clone())
+        })?;
+        match name {
+            Some(name) => env
+                .new_string(name)
+                .map(|s| s.into_raw())
+                .map_err(|e| format!("cannot return the name: {e}")),
+            None => Ok(std::ptr::null_mut()),
+        }
+    })
+}
+
+/// Draw the floating window `slot` on `surface`, `width`×`height` pixels.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_attachWindow(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    slot: jint,
+    surface: JObject,
+    width: jint,
+    height: jint,
+) {
+    guard(&mut env, (), |env| {
+        if surface.is_null() || slot < 0 {
+            return Err("no surface to attach".into());
+        }
+        let (width, height) = (width.max(1) as u32, height.max(1) as u32);
+        #[cfg(target_os = "android")]
+        {
+            // SAFETY: as in `attachSurface`: this thread's JNIEnv and a
+            // live android.view.Surface; the window comes back acquired.
+            let window = unsafe {
+                ndk::native_window::NativeWindow::from_surface(
+                    env.get_raw().cast(),
+                    surface.as_raw().cast(),
+                )
+            }
+            .ok_or("the surface has no native window (already released?)")?;
+            registry::with(handle, |e| {
+                let scene = &mut e.scene;
+                match e.floating.as_mut() {
+                    Some(f) => f.attach(slot as usize, window, width, height, scene),
+                    None => Err("the engine shows no floating characters".into()),
+                }
+            })?
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (env, width, height);
+            registry::with(handle, |_| Err("surfaces exist only on Android".into()))?
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_resizeWindow(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    slot: jint,
+    width: jint,
+    height: jint,
+) {
+    guard(&mut env, (), |_| {
+        registry::with(handle, |e| {
+            if let Some(f) = e.floating.as_mut() {
+                f.resize(
+                    slot.max(0) as usize,
+                    width.max(1) as u32,
+                    height.max(1) as u32,
+                );
+            }
+        })
+    })
+}
+
+/// Let go of the floating window `slot`'s surface, before it is destroyed.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_detachWindow(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    slot: jint,
+) {
+    guard(&mut env, (), |_| {
+        registry::with(handle, |e| {
+            if let Some(f) = e.floating.as_mut() {
+                f.detach(slot.max(0) as usize);
+            }
+        })
+    })
+}
+
+/// A finger on a floating window, at `x`,`y` display pixels.
+#[no_mangle]
+pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_floatingPointer(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    action: jint,
+    x: jfloat,
+    y: jfloat,
+) {
+    guard(&mut env, (), |_| {
+        let Some(action) = PointerAction::from_code(action) else {
+            return Ok(());
+        };
+        registry::with(handle, |e| e.floating_pointer(action, x, y))
     })
 }
 

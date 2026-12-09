@@ -34,9 +34,16 @@ sealed interface EngineStatus {
  * runtime is visible and not paused: out of sight nothing ticks or draws.
  * Methods may be called from any thread.
  *
- * The app's runner is [editable]; a wallpaper's only shows the scene.
+ * The app's runner is [editable]; a wallpaper's only shows the scene. The
+ * floating characters' runner draws on the windows [afterFrame] places.
  */
-class EngineRunner(context: Context, name: String, private val editable: Boolean = true) {
+class EngineRunner(
+    context: Context,
+    name: String,
+    private val editable: Boolean = true,
+    /** Pixels a dp, for an engine showing floating characters rather than one surface (`crates/anima-android/src/floating.rs`). */
+    private val floatingDensity: Float? = null,
+) {
     private val appContext = context.applicationContext
     private val thread = HandlerThread("anima-$name").apply { start() }
     private val handler = Handler(thread.looper)
@@ -58,6 +65,16 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
     private var frameIntervalNanos = intervalFor(DEFAULT_FRAME_RATE)
     private val pointers = PointerQueue(MAX_QUEUED_POINTERS)
 
+    /**
+     * Run on the engine thread after each frame, with the engine's handle:
+     * for the floating characters, placing their windows.
+     */
+    @Volatile
+    var afterFrame: ((Long) -> Unit)? = null
+
+    /** Something to draw: a surface, or the floating characters' windows. */
+    private val presenting get() = attached || floatingDensity != null
+
     private val frameCallback = Choreographer.FrameCallback { now ->
         frameScheduled = false
         onFrame(now)
@@ -68,6 +85,7 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
             try {
                 NativeEngine.ensureInitialized(appContext)
                 handle = NativeEngine.create(editable)
+                floatingDensity?.let { NativeEngine.startFloating(handle, it) }
                 choreographer = Choreographer.getInstance()
                 publish()
             } catch (e: EngineException) {
@@ -164,6 +182,20 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
         if (!posted) cont.resumeWithException(EngineException("The engine has stopped"))
     }
 
+    /** Run [block] on the engine thread with the engine's handle, if it has one. */
+    fun onEngineThread(block: (Long) -> Unit) = handler.post {
+        if (handle != 0L) {
+            try {
+                block(handle)
+            } catch (e: EngineException) {
+                fail(e)
+            }
+        }
+    }
+
+    /** Draw a frame soon: something changed that the next one shows. */
+    fun frameSoon() = handler.post { scheduleFrame() }
+
     fun setFrameRate(framesPerSecond: Int) = handler.post {
         frameIntervalNanos = intervalFor(framesPerSecond)
     }
@@ -196,8 +228,10 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
                 handle = 0L
             }
             attached = false
+            // Ended from here, not at once: what was posted before — windows
+            // taken away, and Android's own tidying up after them — still runs.
+            thread.quitSafely()
         }
-        thread.quitSafely()
     }
 
     private fun applyRunning() {
@@ -209,13 +243,13 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
     }
 
     private fun scheduleFrame() {
-        if (frameScheduled || !attached || !visible || (paused && !editing) || handle == 0L) return
+        if (frameScheduled || !presenting || !visible || (paused && !editing) || handle == 0L) return
         frameScheduled = true
         choreographer?.postFrameCallback(frameCallback)
     }
 
     private fun onFrame(nowNanos: Long) {
-        if (!attached || !visible || (paused && !editing) || handle == 0L) return
+        if (!presenting || !visible || (paused && !editing) || handle == 0L) return
         if (nowNanos - lastFrameNanos >= frameIntervalNanos - FRAME_SLACK_NANOS) {
             lastFrameNanos = nowNanos
             drainPointers()
@@ -223,6 +257,12 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
                 NativeEngine.frame(handle)
             } catch (e: EngineException) {
                 attached = false
+                fail(e)
+                return
+            }
+            try {
+                afterFrame?.invoke(handle)
+            } catch (e: EngineException) {
                 fail(e)
                 return
             }
@@ -244,7 +284,7 @@ class EngineRunner(context: Context, name: String, private val editable: Boolean
 
     private fun publish() {
         if (_status.value !is EngineStatus.Failed) {
-            _status.value = EngineStatus.Ready(running = attached && visible && (!paused || editing))
+            _status.value = EngineStatus.Ready(running = presenting && visible && (!paused || editing))
         }
     }
 

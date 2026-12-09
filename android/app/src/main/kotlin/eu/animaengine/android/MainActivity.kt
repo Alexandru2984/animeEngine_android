@@ -12,12 +12,20 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.animaengine.android.data.ThemeMode
 import eu.animaengine.android.ui.AnimaNavHost
+import eu.animaengine.android.ui.StartScreen
 import eu.animaengine.android.ui.theme.AnimaTheme
 
 class MainActivity : ComponentActivity() {
-    /** Opened by the wallpaper picker's settings button (the `.WallpaperSettings` alias). */
-    private fun openedForWallpaper(): Boolean =
-        intent?.component?.className == WALLPAPER_SETTINGS
+    /**
+     * The screen to open on: the wallpaper's for the wallpaper picker's
+     * settings button (the `.WallpaperSettings` alias), the floating
+     * characters' for their notification, else home.
+     */
+    private fun startScreen(): StartScreen = when {
+        intent?.component?.className == WALLPAPER_SETTINGS -> StartScreen.WALLPAPER
+        intent?.getStringExtra(EXTRA_OPEN) == OPEN_FLOATING -> StartScreen.FLOATING
+        else -> StartScreen.HOME
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -42,9 +50,17 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             AnimaTheme(dark = dark) {
-                AnimaNavHost(openWallpaper = openedForWallpaper(), onExit = ::finish)
+                AnimaNavHost(start = startScreen(), onExit = ::finish)
             }
         }
+    }
+
+    companion object {
+        /** Which screen to open on, for an intent from inside the app. */
+        const val EXTRA_OPEN = "eu.animaengine.android.OPEN"
+
+        /** [EXTRA_OPEN] for the floating characters' screen. */
+        const val OPEN_FLOATING = "floating"
     }
 }
 

@@ -83,6 +83,7 @@ fun HomeScreen(
     onScenes: () -> Unit,
     onLibrary: () -> Unit,
     onWallpaper: () -> Unit,
+    onFloating: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val status by viewModel.runner.status.collectAsStateWithLifecycle()
@@ -151,8 +152,13 @@ fun HomeScreen(
                             Text(stringResource(R.string.library_title))
                         }
                     }
-                    OutlinedButton(onClick = onWallpaper, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.wallpaper_title))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = onWallpaper, enabled = ready, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.wallpaper_title))
+                        }
+                        OutlinedButton(onClick = onFloating, enabled = ready, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.floating_title))
+                        }
                     }
                 }
             }
