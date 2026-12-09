@@ -5,6 +5,10 @@ use std::ffi::CString;
 use std::io::Write;
 use std::os::raw::{c_char, c_int};
 
+use tracing_subscriber::fmt::format::Writer;
+use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields};
+use tracing_subscriber::registry::LookupSpan;
+
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
@@ -103,25 +107,46 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Logcat {
     }
 }
 
+/// An event as its level and its own words: none of the spans around it.
+struct Plain;
+
+impl<S, N> FormatEvent<S, N> for Plain
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+    N: for<'a> FormatFields<'a> + 'static,
+{
+    fn format_event(
+        &self,
+        ctx: &FmtContext<'_, S, N>,
+        mut writer: Writer<'_>,
+        event: &tracing::Event<'_>,
+    ) -> std::fmt::Result {
+        write!(writer, "{} ", event.metadata().level())?;
+        ctx.format_fields(writer.by_ref(), event)?;
+        writeln!(writer)
+    }
+}
+
 /// Send the engine's tracing to logcat, and a panic's message with it —
 /// stderr goes nowhere in an app. Once per process. `verbose` for a debug
 /// build of the app: the library itself is always built optimized.
 pub fn init_logging(verbose: bool) {
-    // A release build says only what went wrong: the engine's spans carry
-    // file names, and logcat is readable by more than the app.
-    let max = if verbose {
-        tracing::Level::INFO
-    } else {
-        tracing::Level::WARN
-    };
-    let installed = tracing_subscriber::fmt()
+    let logs = tracing_subscriber::fmt()
         .with_writer(Logcat)
-        .with_max_level(max)
         .with_ansi(false)
         .without_time()
-        .with_target(false)
-        .try_init()
-        .is_ok();
+        .with_target(false);
+    // A release build says only what went wrong, and without the engine's
+    // spans: theirs carry whole paths (`load_asset{asset_path=…}`), where
+    // a warning itself names a file by its name alone.
+    let installed = if verbose {
+        logs.with_max_level(tracing::Level::INFO).try_init()
+    } else {
+        logs.with_max_level(tracing::Level::WARN)
+            .event_format(Plain)
+            .try_init()
+    }
+    .is_ok();
     if installed {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {

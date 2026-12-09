@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
@@ -36,6 +37,10 @@ sealed interface EngineStatus {
  *
  * The app's runner is [editable]; a wallpaper's only shows the scene. The
  * floating characters' runner draws on the windows [afterFrame] places.
+ *
+ * The app's runner may [sleep] while nothing shows or edits its scene: the
+ * engine, and the frames it decoded, go, and the next call that needs them
+ * makes them again from the saved scene.
  */
 class EngineRunner(
     context: Context,
@@ -64,6 +69,12 @@ class EngineRunner(
     private var lastFrameNanos = 0L
     private var frameIntervalNanos = intervalFor(DEFAULT_FRAME_RATE)
     private val pointers = PointerQueue(MAX_QUEUED_POINTERS)
+    /** Let go of by [sleep], to be made again when next needed. */
+    private var asleep = false
+    /** What [setStage] last said, for an engine made again. */
+    private var stage: Pair<Float, Float>? = null
+    /** Requests made again, in order, for an engine made again: by op, the last of each. */
+    private val kept = LinkedHashMap<String, String>()
 
     /**
      * Run on the engine thread after each frame, with the engine's handle:
@@ -96,7 +107,7 @@ class EngineRunner(
 
     /** Draw on [surface], [width]×[height] pixels at [density] pixels a dp. */
     fun attachSurface(surface: Surface, width: Int, height: Int, density: Float) = handler.post {
-        if (handle == 0L) return@post
+        if (!awake()) return@post
         try {
             NativeEngine.attachSurface(handle, surface, width, height, density)
             this.surface = surface
@@ -148,6 +159,7 @@ class EngineRunner(
      * then shows the scene as the screen will, and never moves anyone.
      */
     fun setStage(width: Float, height: Float) = handler.post {
+        stage = width to height
         if (handle != 0L) call { NativeEngine.setStage(handle, width, height) }
     }
 
@@ -162,17 +174,27 @@ class EngineRunner(
      * get its answer. A refusal — a bad name, a file the engine does not
      * take — comes back as an [EngineException], and leaves the runtime
      * running.
+     *
+     * A request to [keep] sets what the engine does not save — what a preview
+     * shows behind the scene — and is made again for an engine made again
+     * after [sleep].
      */
-    suspend fun request(request: JSONObject): JSONObject = suspendCancellableCoroutine { cont ->
+    suspend fun request(request: JSONObject, keep: Boolean = false): JSONObject = suspendCancellableCoroutine { cont ->
+        val text = request.toString()
         val posted = handler.post {
-            if (handle == 0L) {
+            if (!awake()) {
                 cont.resumeWithException(EngineException("The engine is not running"))
                 return@post
             }
             // Touches first: a request after a tap sees what the tap did.
             drainPointers()
             try {
-                val answer = JSONObject(NativeEngine.call(handle, request.toString()))
+                val answer = JSONObject(NativeEngine.call(handle, text))
+                if (keep) {
+                    val op = request.optString("op")
+                    kept.remove(op)
+                    kept[op] = text
+                }
                 scheduleFrame()
                 cont.resume(answer)
             } catch (e: EngineException) {
@@ -184,7 +206,7 @@ class EngineRunner(
 
     /** Run [block] on the engine thread with the engine's handle, if it has one. */
     fun onEngineThread(block: (Long) -> Unit) = handler.post {
-        if (handle != 0L) {
+        if (awake()) {
             try {
                 block(handle)
             } catch (e: EngineException) {
@@ -214,8 +236,25 @@ class EngineRunner(
     /** The engine's diagnostics, or null when it has none (failed, released). */
     fun diagnostics(): String? {
         var text: String? = null
-        runAndWait { if (handle != 0L) text = call { NativeEngine.diagnostics(handle) } }
+        runAndWait { if (awake()) text = call { NativeEngine.diagnostics(handle) } }
         return text
+    }
+
+    /**
+     * Let go of the engine, and the frames it decoded, if nothing shows or
+     * edits its scene: no surface, not the editor's, not the floating
+     * characters'. What it holds is saved first; the next call that needs
+     * the engine makes it again from the saved scene, and only the undo
+     * history is gone.
+     */
+    fun sleep() = handler.post {
+        if (handle == 0L || attached || editing || floatingDensity != null) return@post
+        choreographer?.removeFrameCallback(frameCallback)
+        frameScheduled = false
+        NativeEngine.destroy(handle)
+        handle = 0L
+        asleep = true
+        Log.i(TAG, "Engine let go of while nothing shows it")
     }
 
     /** Destroy the engine and end its thread. The runner is unusable after. */
@@ -228,10 +267,42 @@ class EngineRunner(
                 handle = 0L
             }
             attached = false
+            asleep = false
             // Ended from here, not at once: what was posted before — windows
             // taken away, and Android's own tidying up after them — still runs.
             thread.quitSafely()
         }
+    }
+
+    /**
+     * Whether there is an engine to call, made again first if [sleep] let
+     * go of it: with the stage, the pause and the kept requests it had.
+     * On the engine thread.
+     */
+    private fun awake(): Boolean {
+        if (handle != 0L) return true
+        if (!asleep) return false
+        asleep = false
+        val since = SystemClock.elapsedRealtime()
+        handle = try {
+            NativeEngine.create(editable)
+        } catch (e: EngineException) {
+            fail(e)
+            return false
+        }
+        stage?.let { (w, h) -> call { NativeEngine.setStage(handle, w, h) } }
+        for (request in kept.values) {
+            // Refused now (a picture since deleted), it was not when made:
+            // the scene shows without it, as it would after a restart.
+            try {
+                NativeEngine.call(handle, request)
+            } catch (e: EngineException) {
+                Log.w(TAG, "A kept request was refused: ${e.message}")
+            }
+        }
+        call { NativeEngine.setRunning(handle, visible && (!paused || editing)) }
+        Log.i(TAG, "Engine made again in ${SystemClock.elapsedRealtime() - since} ms")
+        return true
     }
 
     private fun applyRunning() {

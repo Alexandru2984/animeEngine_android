@@ -64,9 +64,15 @@ class EngineClient(private val runner: EngineRunner) {
     suspend fun setSettings(settings: EngineSettings): EngineSettings =
         EngineSettings.from(runner.request(op("set_settings").put("settings", settings.toJson())))
 
+    /** What the user should be told about how the scene's config loaded: none, mostly. */
+    suspend fun notices(): List<String> {
+        val list = runner.request(op("notices")).optJSONArray("notices") ?: return emptyList()
+        return List(list.length()) { list.getString(it) }
+    }
+
     /** Draw [backdrop] (`crates/anima-android/src/backdrop.rs`) behind the characters. */
     suspend fun setBackdrop(backdrop: JSONObject) {
-        runner.request(op("backdrop").put("backdrop", backdrop))
+        runner.request(op("backdrop").put("backdrop", backdrop), keep = true)
     }
 
     private suspend fun scene(request: JSONObject) = SceneState.from(runner.request(request))
@@ -243,6 +249,21 @@ enum class FrameRate(val key: String) {
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key } ?: SMOOTH
+
+        /** `PowerManager.THERMAL_STATUS_MODERATE` and `_SEVERE` (Android 10). */
+        const val THERMAL_MODERATE = 2
+        const val THERMAL_SEVERE = 3
+
+        /**
+         * [framesPerSecond] for a device whose heat is [thermalStatus] (a
+         * `PowerManager.THERMAL_STATUS_*`): at most 30 once it is moderate,
+         * 15 once severe, so the characters are not what keeps it hot.
+         */
+        fun cooled(framesPerSecond: Int, thermalStatus: Int): Int = when {
+            thermalStatus >= THERMAL_SEVERE -> minOf(framesPerSecond, 15)
+            thermalStatus >= THERMAL_MODERATE -> minOf(framesPerSecond, 30)
+            else -> framesPerSecond
+        }
     }
 }
 

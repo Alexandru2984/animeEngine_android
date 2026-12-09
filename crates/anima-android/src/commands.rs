@@ -123,6 +123,9 @@ enum Request {
     Backdrop {
         backdrop: crate::backdrop::Backdrop,
     },
+    /// What the user should be told about how the config loaded, as the
+    /// desktop's banners say it.
+    Notices,
 }
 
 impl Request {
@@ -333,6 +336,7 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             engine.set_backdrop(backdrop)?;
             json!({})
         }
+        Request::Notices => json!({ "notices": notices(engine) }),
     };
     Ok(answer.to_string())
 }
@@ -619,6 +623,19 @@ fn library(engine: &Engine) -> Value {
         }
     }
     json!({ "assets": items })
+}
+
+/// The desktop's startup warnings about the config, in the app's
+/// language: replaced by the defaults when unreadable, or partly set aside.
+fn notices(engine: &Engine) -> Vec<String> {
+    let mut notices = Vec::new();
+    if anima_engine::config::loaded_defaults_over_unreadable_config() {
+        notices.push(anima_engine::i18n::t("warning-config-unreadable"));
+    }
+    if engine.config.set_aside.unread() {
+        notices.push(anima_engine::i18n::t("warning-config-partly-unread"));
+    }
+    notices
 }
 
 /// The name, in the app's language, of the built-in character whose
@@ -979,6 +996,17 @@ mod tests {
         let saved = scenes::load(Path::new(&path)).unwrap();
         assert_eq!(saved.characters.len(), e.scene.entities.len());
         ask(&mut e, json!({"op": "delete_scene", "path": path})).unwrap();
+    }
+
+    #[test]
+    fn a_config_that_loaded_whole_has_nothing_to_say() {
+        let mut e = engine();
+        let s = ask(&mut e, json!({"op": "notices"})).unwrap();
+        assert_eq!(s["notices"], json!([]));
+        // The words it would say exist.
+        for key in ["warning-config-unreadable", "warning-config-partly-unread"] {
+            assert_ne!(anima_engine::i18n::t(key), key);
+        }
     }
 
     #[test]

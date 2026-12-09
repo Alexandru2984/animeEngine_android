@@ -77,14 +77,7 @@ class ScenesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Write the scene on screen to the document [uri]. */
     fun export(uri: Uri, name: String) = run {
-        val file = transfers.outgoing("animascene")
-        try {
-            client.exportScene(file.path, name)
-        } catch (e: EngineException) {
-            file.delete()
-            throw e
-        }
-        transfers.send(file, uri)
+        transfers.deliver(uri, "animascene") { file -> client.exportScene(file.path, name) }
         messages.emit(res.getString(R.string.scenes_exported))
     }
 

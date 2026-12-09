@@ -3,9 +3,11 @@ package eu.animaengine.android.data
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import eu.animaengine.android.engine.EngineDirectories
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -17,7 +19,7 @@ import java.util.UUID
  * into the engine's cache — at most [maxBytes] of it, the engine's own
  * limit for that kind of file — and an export is written there by the
  * engine, then copied to the document the user chose. Either way the copy
- * in the cache is deleted after.
+ * in the cache is deleted after; a failed export takes the document with it.
  */
 class Transfers(context: Context) {
     private val resolver: ContentResolver = context.contentResolver
@@ -55,19 +57,31 @@ class Transfers(context: Context) {
         }
     }
 
-    /** A file in the cache for the engine to write an export to. */
-    fun outgoing(extension: String): File {
-        dir.mkdirs()
-        return File(dir, "${UUID.randomUUID()}.$extension")
-    }
-
-    /** Copy [file] to the document [uri], then delete it. */
-    suspend fun send(file: File, uri: Uri) = withContext(Dispatchers.IO) {
+    /**
+     * Have [write] — the engine — write an export into the cache, then copy
+     * it to the document [uri] the user just created. Whatever fails, nothing
+     * is left behind: not the copy in the cache, and not the document, which
+     * would otherwise keep the user's chosen name empty or cut short.
+     */
+    suspend fun <T> deliver(uri: Uri, extension: String, write: suspend (File) -> T): T {
+        val file = withContext(Dispatchers.IO) {
+            dir.mkdirs()
+            File(dir, "${UUID.randomUUID()}.$extension")
+        }
         try {
-            val output = resolver.openOutputStream(uri, "wt") ?: throw IOException("cannot write the document")
-            output.use { out -> file.inputStream().use { it.copyTo(out, BUFFER_BYTES) } }
+            val result = write(file)
+            withContext(Dispatchers.IO) {
+                val output = resolver.openOutputStream(uri, "wt") ?: throw IOException("cannot write the document")
+                output.use { out -> file.inputStream().use { it.copyTo(out, BUFFER_BYTES) } }
+            }
+            return result
+        } catch (e: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            }
+            throw e
         } finally {
-            file.delete()
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
         }
     }
 

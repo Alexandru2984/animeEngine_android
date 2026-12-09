@@ -184,6 +184,9 @@ pub extern "system" fn Java_eu_animaengine_android_engine_NativeEngine_destroy(
     handle: jlong,
 ) -> jboolean {
     guard(&mut env, JNI_FALSE, |_| {
+        // An edit still settling is saved first: the app may make the
+        // engine again from the config, and must find the scene as left.
+        let _ = registry::with(handle, |e| e.flush());
         Ok(if registry::remove(handle) {
             JNI_TRUE
         } else {

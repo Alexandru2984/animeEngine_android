@@ -72,7 +72,8 @@ the `.WallpaperSettings` activity alias. Going back returns to the picker.
   execution it needs.
 - Frame pacing follows the engine's frame-rate setting, the same as the
   app's preview. With "light while battery saver is on", it follows
-  battery saver as it changes (`ACTION_POWER_SAVE_MODE_CHANGED`).
+  battery saver as it changes (`ACTION_POWER_SAVE_MODE_CHANGED`). From
+  Android 10 a hot device lowers it further (performance.md).
 - There is no audio: the Android build has no audio backend yet.
 
 ## Constraints Android sets

@@ -65,6 +65,12 @@ class EngineClientTest {
         assertEquals(30, FrameRate.LIGHT_ON_BATTERY.framesPerSecond(powerSaving = true))
         assertEquals(60, FrameRate.LIGHT_ON_BATTERY.framesPerSecond(powerSaving = false))
         assertEquals(FrameRate.SMOOTH, FrameRate.of("unknown"))
+        // A hot device draws less, never more than it was set to.
+        assertEquals(60, FrameRate.cooled(60, thermalStatus = 1))
+        assertEquals(30, FrameRate.cooled(60, thermalStatus = FrameRate.THERMAL_MODERATE))
+        assertEquals(15, FrameRate.cooled(30, thermalStatus = FrameRate.THERMAL_SEVERE))
+        assertEquals(15, FrameRate.cooled(60, thermalStatus = 6))
+        assertEquals(30, FrameRate.cooled(30, thermalStatus = FrameRate.THERMAL_MODERATE))
     }
 
     @Test

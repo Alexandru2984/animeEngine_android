@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +56,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var characters by mutableIntStateOf(0)
         private set
+    /** What the user must be told, one at a time: a config that could not be read. */
+    var notices by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun dismissNotice() {
+        notices = notices.drop(1)
+    }
 
     fun togglePause() {
         paused = !paused
@@ -68,6 +77,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 activeScene = state.activeScene
                 characters = state.characters.size
                 anima.applyFrameRate(anima.client.settings().frameRate)
+                if (!anima.noticesAsked) {
+                    anima.noticesAsked = true
+                    notices = anima.client.notices()
+                }
             } catch (_: EngineException) {
                 // The status line says why.
             }
@@ -90,6 +103,15 @@ fun HomeScreen(
     val ready = status is EngineStatus.Ready
     // On arrival, and each time the engine comes up.
     LaunchedEffect(ready) { if (ready) viewModel.refresh() }
+    viewModel.notices.firstOrNull()?.let { notice ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissNotice,
+            text = { Text(notice) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissNotice) { Text(stringResource(R.string.action_close)) }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {

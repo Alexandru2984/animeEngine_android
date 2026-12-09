@@ -87,14 +87,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun backup(uri: Uri) = run {
-        val file = transfers.outgoing("animabackup")
-        val count = try {
-            client.backup(file.path)
-        } catch (e: EngineException) {
-            file.delete()
-            throw e
-        }
-        transfers.send(file, uri)
+        val count = transfers.deliver(uri, "animabackup") { file -> client.backup(file.path) }
         messages.emit(res.getQuantityString(R.plurals.settings_backed_up, count, count))
     }
 

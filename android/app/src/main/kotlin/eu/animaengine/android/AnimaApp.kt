@@ -1,5 +1,6 @@
 package eu.animaengine.android
 
+import android.app.Activity
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.util.SizeF
 import android.view.WindowManager
@@ -33,12 +35,13 @@ import kotlinx.coroutines.launch
  * screens need beside it. Made when first asked for.
  */
 class AnimaApp : Application() {
-    val engine: EngineRunner by lazy {
+    private val engineMade = lazy {
         EngineRunner(this, "app").also { runner ->
             runner.setStage(stage.width, stage.height)
             scope.launch { framesPerSecond.collect(runner::setFrameRate) }
         }
     }
+    val engine: EngineRunner by engineMade
 
     /**
      * The engine's frame-rate setting, once read from its config: every
@@ -49,10 +52,14 @@ class AnimaApp : Application() {
     /** Whether battery saver is on, as it changes. */
     val powerSaving: StateFlow<Boolean> by lazy { watchPowerSaving() }
 
-    /** Frames a second for every runtime: the setting, battery saver taken into account. */
+    /** How hot the device is, a `PowerManager.THERMAL_STATUS_*`, as it changes: none before Android 10. */
+    val thermalStatus: StateFlow<Int> by lazy { watchThermalStatus() }
+
+    /** Frames a second for every runtime: the setting, battery saver and the device's heat taken into account. */
     val framesPerSecond: Flow<Int> by lazy {
-        combine(frameRate.filterNotNull(), powerSaving) { rate, saving -> rate.framesPerSecond(saving) }
-            .distinctUntilChanged()
+        combine(frameRate.filterNotNull(), powerSaving, thermalStatus) { rate, saving, heat ->
+            FrameRate.cooled(rate.framesPerSecond(saving), heat)
+        }.distinctUntilChanged()
     }
 
     /**
@@ -68,8 +75,45 @@ class AnimaApp : Application() {
     val settings: AppSettings by lazy { AppSettings(this) }
     val transfers: Transfers by lazy { Transfers(this) }
 
+    /** Whether the engine's notices about the config were asked for: once a run, as the desktop does. */
+    var noticesAsked = false
+
     /** For work that must finish after the screen that started it closes: the editor's last save. */
     val scope = MainScope()
+
+    override fun onCreate() {
+        super.onCreate()
+        registerActivityLifecycleCallbacks(OutOfSight())
+    }
+
+    /**
+     * With no screen of the app in sight, its engine holds its scene's
+     * frames for no one — and the process may live on for the wallpaper or
+     * the floating characters, so Android would not reclaim them: the
+     * engine lets go of them, and makes them again when next asked.
+     * (Android's own signal, `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`, never
+     * comes while those keep the process in the foreground.)
+     */
+    private inner class OutOfSight : ActivityLifecycleCallbacks {
+        private var started = 0
+
+        override fun onActivityStarted(activity: Activity) {
+            started++
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            started--
+            if (started == 0 && !activity.isChangingConfigurations && engineMade.isInitialized()) {
+                engine.sleep()
+            }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
 
     private fun screenStage(): SizeF {
         val density = resources.displayMetrics.density
@@ -92,6 +136,18 @@ class AnimaApp : Application() {
     /** Pace every runtime as the engine's frame-rate setting says, now [rate]. */
     fun applyFrameRate(rate: FrameRate) {
         frameRate.value = rate
+    }
+
+    private fun watchThermalStatus(): StateFlow<Int> {
+        val status = MutableStateFlow(0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val power = getSystemService(PowerManager::class.java)
+            if (power != null) {
+                status.value = power.currentThermalStatus
+                power.addThermalStatusListener(mainExecutor) { status.value = it }
+            }
+        }
+        return status.asStateFlow()
     }
 
     private fun watchPowerSaving(): StateFlow<Boolean> {
