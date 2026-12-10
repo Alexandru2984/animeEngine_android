@@ -39,7 +39,7 @@ The tag starts **Android Release Build** (`android-release.yml`).
 
 ### What it builds
 
-It runs the native library's tests, the release unit tests and lint, then
+It runs the native library's tests, the unit tests and the release lint, then
 builds. `scripts/android-verify.py` checks the result: ABIs, 16 KB pages,
 permissions, exported components, the version, and that it is not
 debuggable.

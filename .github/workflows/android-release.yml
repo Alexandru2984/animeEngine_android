@@ -13,8 +13,8 @@ name: Android Release Build
 # tag's form, android-vMAJOR.MINOR.PATCH with an optional -alpha.N,
 # -beta.N or -rc.N; its commit on origin/main; the build file's
 # versionName equal to the tag's version and its versionCode above every
-# earlier android-v tag's. Then the native library's tests, the release
-# unit tests and lint on the tagged commit, and what the builds hold.
+# earlier android-v tag's. Then the native library's tests, the unit
+# tests and the release lint on the tagged commit, and what the builds hold.
 #
 # The desktop's release.yml answers v* tags, and android-v* is not one of
 # them. Run by hand from main, this builds the same files with no tag: a
@@ -61,9 +61,12 @@ jobs:
       - name: The native library's tests
         run: cargo test --locked -p anima-android
 
+      # The unit tests exist for the debug build type only (AGP's
+      # testBuildType); they run on the JVM, never on the shrunk release code,
+      # so on the tagged commit they test the same Kotlin.
       - name: Unit tests, lint and the release builds
         working-directory: android
-        run: ./gradlew --stacktrace testReleaseUnitTest lintRelease assembleRelease bundleRelease
+        run: ./gradlew --stacktrace testDebugUnitTest lintRelease assembleRelease bundleRelease
 
       - name: Verify the APK and the bundle
         env:
