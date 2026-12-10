@@ -82,6 +82,10 @@ in the page linked.
 - **By hand on the emulator:** every mode and screen, measured
   ([performance.md](performance.md), [wallpaper.md](wallpaper.md),
   [floating.md](floating.md)).
+- **On GitHub:** Android CI passes; the instrumented tests pass on its
+  API 35 and API 26 emulators (15 each); a run by hand of the release
+  workflow builds the unsigned APK and bundle with their notices, SBOM,
+  build information and checksums.
 
 ### What stage 10 found and fixed
 
@@ -121,9 +125,14 @@ turned up four faults:
   not.
 - **TalkBack itself was not used.** The controls' names were read from the
   accessibility tree.
-- **The workflows' first runs** are on GitHub after this push: Android CI
-  on every push, the emulator tests on this one. The release workflow has
-  not run: it needs a tag, or a run by hand.
+- **The release workflow has never run from a tag**, only by hand, where
+  the tag's checks are skipped. Those were tested in a throwaway clone.
+  The first run by hand failed: it asked for release unit tests, which
+  AGP 9 does not make. It now runs the debug ones, and passes.
+- **One emulator-tests run failed once** before building: Gradle could not
+  resolve the Compose compiler plugin, which Android CI's identical build
+  had resolved minutes before. The rerun passed, so it was taken for a
+  passing fault of the repository, but this was not proven.
 - **Nothing is signed or published.** No key exists; there is no release,
   no tag, and no Play Console entry.
 
