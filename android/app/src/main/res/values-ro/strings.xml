@@ -167,6 +167,7 @@
     <string name="floating_notification_running">Personajele tale sunt peste aplicații.</string>
     <string name="floating_notification_paused">Pauză: personajele stau pe loc.</string>
     <string name="floating_stopped">Lasă personajele să se plimbe peste celelalte aplicații.</string>
+    <string name="floating_failed">Grafica acestui dispozitiv nu poate desena personaje peste alte aplicații, așa că au fost oprite.</string>
     <string name="floating_running">Personajele tale sunt peste aplicații.</string>
     <string name="floating_paused">Pauză: personajele stau pe loc peste aplicații.</string>
     <string name="floating_start">Afișează peste alte aplicații</string>

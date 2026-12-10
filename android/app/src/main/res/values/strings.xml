@@ -165,6 +165,7 @@
     <string name="floating_notification_running">Your characters are over your apps.</string>
     <string name="floating_notification_paused">Paused: your characters hold still.</string>
     <string name="floating_stopped">Let your characters walk over your other apps.</string>
+    <string name="floating_failed">This device\'s graphics cannot draw characters over other apps, so they were stopped.</string>
     <string name="floating_running">Your characters are over your apps.</string>
     <string name="floating_paused">Paused: your characters hold still over your apps.</string>
     <string name="floating_start">Show over other apps</string>

@@ -1,0 +1,118 @@
+name: Android Release Build
+
+# What an Android release is made of, built from an android-v* tag: the
+# release APK and the app bundle, unsigned, with the third-party notices,
+# the licence, the build's metadata, a CycloneDX SBOM and SHA-256 sums of
+# them all, kept together as one workflow artifact.
+#
+# It publishes nothing: it makes no GitHub release and no tag, uploads to
+# no store, and holds no key. Signing (an upload key for Google Play, which
+# only the owner has) is a separate step, by hand: docs/android/release.md.
+#
+# Guards, before anything is built (scripts/android-release-check.py): the
+# tag's form, android-vMAJOR.MINOR.PATCH with an optional -alpha.N,
+# -beta.N or -rc.N; its commit on origin/main; the build file's
+# versionName equal to the tag's version and its versionCode above every
+# earlier android-v tag's. Then the native library's tests, the release
+# unit tests and lint on the tagged commit, and what the builds hold.
+#
+# The desktop's release.yml answers v* tags, and android-v* is not one of
+# them. Run by hand from main, this builds the same files with no tag: a
+# dry run of all but the tag's checks.
+
+on:
+  push:
+    tags: ['android-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A release is never cancelled half-built by the next push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Release build (unsigned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every tag and main's history, for the version and ancestry checks.
+          fetch-depth: 0
+
+      - name: Check the tag and the version
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python3 scripts/android-release-check.py "$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/android-toolchain
+        with:
+          cache-key: release
+
+      - name: The native library's tests
+        run: cargo test --locked -p anima-android
+
+      - name: Unit tests, lint and the release builds
+        working-directory: android
+        run: ./gradlew --stacktrace testReleaseUnitTest lintRelease assembleRelease bundleRelease
+
+      - name: Verify the APK and the bundle
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          out=android/app/build/outputs
+          python3 scripts/android-verify.py apk "$out/apk/release/app-release-unsigned.apk" --release \
+            --version-name "$VERSION_NAME" --version-code "$VERSION_CODE" --summary build-summary.json
+          python3 scripts/android-verify.py aab "$out/bundle/release/app-release.aab"
+
+      - name: Third-party notices match the build
+        run: python3 scripts/android-third-party-licenses.py --check
+
+      - name: Put the release files together
+        id: files
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          name="animaengine-android-$VERSION_NAME"
+          dir="dist/$name"
+          mkdir -p "$dir"
+          out=android/app/build/outputs
+          cp "$out/apk/release/app-release-unsigned.apk" "$dir/animaengine-$VERSION_NAME-unsigned.apk"
+          cp "$out/bundle/release/app-release.aab" "$dir/animaengine-$VERSION_NAME-unsigned.aab"
+          cp android/app/src/main/assets/THIRD-PARTY-LICENSES.txt LICENSE "$dir/"
+          python3 scripts/android-third-party-licenses.py --sbom "$dir/animaengine-$VERSION_NAME.cdx.json" "$VERSION_NAME"
+          ndk=$(sed -n 's/^val ndkVersionUsed = "\([0-9.]*\)".*/\1/p' android/app/build.gradle.kts)
+          jq -n \
+            --slurpfile app build-summary.json \
+            --arg commit "$GITHUB_SHA" \
+            --arg tag "$TAG" \
+            --arg committed "$(git show -s --format=%cI HEAD)" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg rustc "$(rustc -V)" \
+            --arg cargo_ndk "$(cargo ndk --version | head -1)" \
+            --arg java "$(java -version 2>&1 | head -1)" \
+            --arg gradle "$(cd android && ./gradlew -q --version | sed -n 's/^Gradle //p')" \
+            --arg ndk "$ndk" \
+            '{app: $app[0], signed: false, commit: $commit, tag: $tag, committed: $committed,
+              run: $run, toolchain: {rustc: $rustc, cargo_ndk: $cargo_ndk, java: $java,
+              gradle: $gradle, ndk: $ndk}}' > "$dir/build-info.json"
+          (cd "$dir" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.files.outputs.name }}
+          path: dist/${{ steps.files.outputs.name }}/
+          if-no-files-found: error
+          retention-days: 90

@@ -1,0 +1,142 @@
+# Implementation report
+
+The Android port of animaEngine, as of December 2026. It covers what was
+built, the decisions taken, how it was checked, and what is still open.
+Every number here comes from the pages it links to, and every one was
+measured on an emulator.
+
+## In short
+
+The app is complete enough to test with people. It runs the desktop's
+engine core unchanged in behaviour, under a native Compose UI. It shows a
+scene in the app, behind the home screen as a live wallpaper, and over
+other apps as floating characters. It is offline, and asks for no
+permission until a feature needs one.
+
+It has never run on a real phone. It is not signed. It is not on Google
+Play, and getting there takes steps only the owner can take
+([release.md](release.md)).
+
+| | |
+| --- | --- |
+| App | Kotlin, Jetpack Compose, Material 3; one module, about 4,600 lines |
+| Native library | `crates/anima-android`, about 3,800 lines of Rust |
+| Core | The desktop's `anima_engine` without its `desktop` feature; 33 files changed for Android (+886 / −158 lines) |
+| Android | minSdk 26, targetSdk 37; `arm64-v8a` and `x86_64`; 16 KB pages |
+| Size | Release APK 24.5 MB, both ABIs |
+| Strings | English and Romanian, every user-facing string |
+| Tests | 35 native, 13 Kotlin unit, 15 instrumented; the desktop's own suite |
+
+## What was built
+
+| Stage | Commits | What |
+| --- | --- | --- |
+| 1. Repository | `f14f476` | A separate repository, seeded from the desktop's history at `81dc784` (1.6.0). |
+| 2. Core | `3d63f2e`, `5588639`, `3b12e75` | The `desktop` feature boundary. Drawing on Android surfaces. Two helpers made public. |
+| 3. Native library | `79b2ece` | The JNI surface: handles, a panic guard, plain numbers per frame. |
+| 4. App and preview | `f18cec9`, `c1bcf19`, `464c1af` | The Gradle project, cargo-ndk in the build, a live scene preview. |
+| 5. Editor and screens | `b4adad3`, `938b310` | Editor with undo, saved scenes, scene files, backup, library, settings; files through the Storage Access Framework. |
+| 6. Live wallpaper | `8e0d3cc`, `05550dd`, `862c438` | Backdrops, viewer engines that follow the app's saves, the wallpaper service and its screen. |
+| 7. Floating characters | `84e8d70` | A window per character over other apps, in a `specialUse` foreground service. |
+| 8. Media and polish | `5fad9d6` | MP4 through MediaCodec, errors in the user's language, licences screen, TalkBack names. |
+| 9. Hardening | `b9a66af` | The app's engine sleeps out of sight, config notices, a thermal frame cap, measurements. |
+| 10. CI, tests, docs | this one | Instrumented tests; three workflows; build verification; fixes for OpenGL ES devices; this documentation. |
+
+## Decisions
+
+Taken during the work under the owner's delegation; each has its reasons
+in the page linked.
+
+- **A separate repository, and the core left in place**, rather than a
+  branch and a moved `crates/anima-core`
+  ([architecture.md](architecture.md#the-repository)).
+- **No audio and no Rhai scripts on Android.** Nothing on Android can
+  bring in a script or a sound. Little effects and greetings are off,
+  because the desktop paints them with egui
+  ([feature-parity.md](feature-parity.md#not-on-android)).
+- **Video through MediaCodec**, not OpenH264: the device's decoder, behind
+  the core's own MP4 checks.
+- **The app's engine sleeps** when no activity is started, because
+  `onTrimMemory` never arrives while the floating service runs. The undo
+  history is lost then ([performance.md](performance.md)).
+- **Floating characters as a `specialUse` foreground service**: none of
+  Android's other types fits ([floating.md](floating.md)).
+- **An SBOM from cargo's and Gradle's own resolution**, because
+  `cargo-cyclonedx` listed desktop crates the library does not contain
+  ([release.md](release.md#what-it-publishes)).
+
+## How it was checked
+
+- **Native library:** 35 tests on the host, clippy with no warnings for
+  the host and both Android targets, and `cargo deny` on its graph for
+  Android (no advisory).
+- **The desktop:** its whole suite and clippy, after every change to the
+  core.
+- **Kotlin:** 13 unit tests; Android lint, with warnings as errors.
+- **Instrumented tests:** 15, run on API 35 (Vulkan) and API 26 (OpenGL
+  ES 3.0) emulators ([development.md](development.md#instrumented-tests)).
+- **Builds:** every APK and bundle is checked by
+  `scripts/android-verify.py`: ABIs, 16 KB alignment, linking, the
+  permission allow list, exported components, and that no desktop crate
+  is in the native library.
+- **By hand on the emulator:** every mode and screen, measured
+  ([performance.md](performance.md), [wallpaper.md](wallpaper.md),
+  [floating.md](floating.md)).
+
+### What stage 10 found and fixed
+
+Running the tests on a second emulator, and the engine's paths directly,
+turned up four faults:
+
+1. **No drawing at all on a device without Vulkan.** The renderer asked
+   OpenGL ES 3.0 for compute limits it does not have, then refused its
+   `Opaque` alpha mode. Both are fixed for Android, and the desktop's
+   requests are unchanged.
+2. **Dark colours, and gradients stepping to black, on a surface without
+   sRGB.** The shader now encodes the colours itself there.
+3. **Floating characters in black boxes on OpenGL ES.** They are now
+   refused there, with a message, instead of covering other apps
+   ([floating.md](floating.md#limits)).
+4. **A broken file kept in the library.** A file named like a picture,
+   but not one, was accepted, and failed only when added to the scene.
+   Pictures are now read as far as their size before they are kept.
+
+## Known limitations
+
+- Floating characters need Vulkan; on devices that draw with OpenGL ES
+  they are refused.
+- Undo history does not survive the engine's sleep (leaving the app).
+- Some of the desktop is not on Android: effects, speech bubbles,
+  greetings, scripts, sounds, reminders, groups and curves in the editor
+  ([feature-parity.md](feature-parity.md)).
+- Four of the desktop's behaviours (wander, follow a character, tag, a
+  script) run and are shown, but cannot be chosen in the editor.
+
+## Not done, or not verified
+
+- **No real device.** Every run and measurement is on an emulator. Battery
+  use, real GPUs' drivers and real decoders are unknown.
+- **The system file picker was never driven:** export, import, backup and
+  restore of files. The engine's side of each is tested; the picker is
+  not.
+- **TalkBack itself was not used.** The controls' names were read from the
+  accessibility tree.
+- **The workflows' first runs** are on GitHub after this push: Android CI
+  on every push, the emulator tests on this one. The release workflow has
+  not run: it needs a tag, or a run by hand.
+- **Nothing is signed or published.** No key exists; there is no release,
+  no tag, and no Play Console entry.
+
+## Next steps
+
+For the owner, in order:
+
+1. Install the debug APK from Android CI on your own phone and use every
+   mode, including export, import, backup and restore.
+2. Decide whether the first Play release includes the floating
+   characters. The `specialUse` declaration is the review risk.
+3. Make an upload key, write the privacy policy, set up the Play Console
+   listing and its forms ([release.md](release.md#4-google-play)).
+4. Tag a first pre-release (`android-v0.1.0-alpha.1`), sign its bundle, and
+   start the closed test: 12 testers for 14 days, for a new personal
+   account.

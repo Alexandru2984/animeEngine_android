@@ -235,6 +235,13 @@ impl Floating {
             }
             None => {
                 let renderer = crate::engine::build_renderer(&native, units, self.density)?;
+                // On OpenGL ES (a device without Vulkan) wgpu says `Opaque`
+                // and may give a framebuffer with no alpha at all: each
+                // character would stand in a black box over the apps below.
+                // Refused rather than shown so (docs/android/floating.md).
+                if renderer.shared.alpha_mode == wgpu::CompositeAlphaMode::Opaque {
+                    return Err("this device's graphics cannot draw see-through windows".into());
+                }
                 let anima_engine::renderer::wgpu_renderer::WgpuRenderer { shared, primary } =
                     renderer;
                 self.shared = Some(shared);

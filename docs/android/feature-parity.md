@@ -3,14 +3,15 @@
 The Android app runs the desktop's engine core (`anima_engine` without
 its `desktop` feature) under a Compose UI. This page says what of the
 desktop is on Android, what is not, and why. "Verified" means seen working
-on an emulator (API 35, x86_64); see each mode's page for what was
-measured.
+on an emulator (API 35, x86_64; the instrumented tests also on API 26);
+see each mode's page for what was measured.
 
 ## On Android
 
 | Desktop feature | On Android | Verified |
 | --- | --- | --- |
-| Characters from PNG, GIF, WebP, JPEG | Imported into the app's library with the system file picker (SAF) | Yes |
+| Rendering (wgpu) | The same renderer, drawing into Android's surfaces: Vulkan where the device has it, OpenGL ES 3.0 otherwise; floating characters need Vulkan ([floating.md](floating.md#limits)) | Yes: Vulkan on API 35, OpenGL ES on API 26 |
+| Characters from PNG, GIF, WebP, JPEG | Imported into the app's library with the system file picker (SAF); a picture that does not open is refused, not kept | Yes |
 | Characters from MP4 (H.264) | Imported the same way; decoded by the device's MediaCodec — see [Video](#video) | Yes |
 | Asset caps (4096 px, 600 frames, 256 MiB decoded, 200 MB file) | The same core checks | Yes (600-frame cap) |
 | Edit mode, Inspector | The editor screen: name, scale, opacity, speed, position, visible, playing, physics, behaviour and its speed, layer order, duplicate, remove | Yes |

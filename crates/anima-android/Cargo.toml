@@ -17,8 +17,9 @@ crate-type = ["cdylib"]
 # The portable engine: everything but the desktop integration layer. MP4
 # is demuxed by the engine and decoded by the system's MediaCodec
 # (`video.rs`), so openh264 is not bundled — see
-# docs/android/feature-parity.md.
-anima_engine = { path = "../..", default-features = false, features = ["mp4"] }
+# docs/android/feature-parity.md. The version is the core's, so cargo-deny
+# sees no wildcard; bump it with the core.
+anima_engine = { path = "../..", version = "1.6.0", default-features = false, features = ["mp4"] }
 # The engine's own image crate, for the wallpaper's picture: decoded there,
 # kept here as a PNG.
 image = { version = "0.25", default-features = false, features = ["png"] }

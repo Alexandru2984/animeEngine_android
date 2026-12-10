@@ -707,6 +707,10 @@ fn import_asset(engine: &Engine, from: &Path, name: &str) -> Result<PathBuf, Str
         .as_ref()
         .ok_or("the library could not be created")?;
     anima_engine::drop_validate::pre_validate_dropped_file(from).map_err(|m| m.said())?;
+    // A picture is read as far as its size before it is kept: one that
+    // does not open would otherwise wait in the library until added. A
+    // video is the decoder's to judge, when it shows.
+    anima_engine::animation::loader::validate_image_dimensions(from).map_err(|e| e.said())?;
     let name = file_name_from(name, from)?;
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
     let to = free_file(root, &name);
@@ -1060,6 +1064,28 @@ mod tests {
         assert!(listed(&engine), "{} is not listed", path.display());
         delete_asset(&engine, path.to_str().unwrap()).unwrap();
         assert!(!listed(&engine));
+    }
+
+    #[test]
+    fn a_picture_that_does_not_open_is_not_kept() {
+        crate::test_dirs();
+        let engine = Engine::load();
+        let cache = anima_engine::util::app_dirs()
+            .unwrap()
+            .cache_dir()
+            .to_path_buf();
+        std::fs::create_dir_all(&cache).unwrap();
+        let from = cache.join("not-a-picture.png");
+        std::fs::write(&from, b"not a picture").unwrap();
+        let said = import_asset(&engine, &from, "never-kept.png").unwrap_err();
+        assert!(!said.contains(cache.to_str().unwrap()), "{said}");
+        // By its name: other tests import into the same library meanwhile.
+        let kept = library(&engine)["assets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["path"].as_str().is_some_and(|p| p.contains("never-kept")));
+        assert!(!kept, "a file that is not a picture was kept");
     }
 
     /// Android's app directory is reached through a link (`/data/user/0` is

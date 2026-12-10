@@ -46,6 +46,13 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
     private val stack = ArrayList<CharacterWindow>(NativeEngine.MAX_FLOATING)
     private var interactive = interactive
 
+    /**
+     * Told, on the engine thread, when a window cannot be drawn on: then
+     * none can be, as on a device whose graphics cannot draw see-through
+     * windows, and the windows shown would only take touches.
+     */
+    var onFailed: (() -> Unit)? = null
+
     init {
         displayChanged()
         runner.afterFrame = ::place
@@ -235,6 +242,7 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
                 }
             } catch (e: EngineException) {
                 Log.w(TAG, "A floating window has no surface: ${e.message}")
+                onFailed?.invoke()
             }
             runner.frameSoon()
         }

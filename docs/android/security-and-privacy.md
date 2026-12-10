@@ -107,7 +107,10 @@ only the one document the user picked, and keeps no lasting access to it.
 2. **The engine opens files only from its own folders.** A request names a
    file in the app's cache. The engine resolves the file's folder with
    `canonicalize` and refuses a path that leads anywhere else.
-3. **Pictures and videos face the desktop's limits:**
+3. **A picture is read as far as its size before it is kept.** A file
+   named like a picture that does not open as one is refused, rather
+   than kept in the library to fail later.
+4. **Pictures and videos face the desktop's limits:**
    - 4096 px a side;
    - 600 frames;
    - 256 MiB decoded;
@@ -116,7 +119,7 @@ only the one document the user picked, and keeps no lasting access to it.
    A video is decoded by Android's `MediaCodec`, inside the same limits.
    A decoder that stops answering is given up after 2 s.
    [feature-parity.md](feature-parity.md) has the details.
-4. **Scene files and backups are read by the desktop's own reader:**
+5. **Scene files and backups are read by the desktop's own reader:**
    - stored entries only (a compressed or encrypted entry is refused);
    - at most 4096 entries;
    - every entry named `assets/<number>/<name>.<ext>`, so nothing can
@@ -124,7 +127,7 @@ only the one document the user picked, and keeps no lasting access to it.
    - every picture checked as a dropped file would be;
    - written into a fresh folder, which is removed again if anything
      fails.
-5. **A config that cannot be read** is set aside as
+6. **A config that cannot be read** is set aside as
    `config.toml.bak-corrupt`, the default scene is loaded, and the app
    says so once, in the user's language. That is the desktop's banner,
    shown on Android as a dialog. A config only partly understood (from a
@@ -176,9 +179,13 @@ only the one document the user picked, and keeps no lasting access to it.
     not on the allowed list.
 - **Advisories.** `cargo deny` and `cargo audit` run in CI on both
   lockfiles, with the desktop's policy and its list of justified
-  exceptions.
+  exceptions (`ci.yml`). Android CI also runs `cargo deny` on the native
+  library's own graph for both Android targets, where none of those
+  exceptions is needed.
   - None of the crates `cargo audit` flags is built into the Android
     library. That was checked against `cargo tree` for both Android
     targets.
   - Of those crates, the library has only `quick-xml`, at 0.41.0: the
     version that fixes its advisories.
+- **SBOM.** A release build comes with a CycloneDX SBOM of the same
+  crates and libraries ([release.md](release.md#what-it-publishes)).

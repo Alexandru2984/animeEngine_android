@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -91,6 +92,14 @@ class FloatingService : Service() {
         val anima = application as AnimaApp
         val scope = MainScope().also { scope = it }
         val characters = FloatingCharacters(this, interactive = true).also { characters = it }
+        characters.onFailed = {
+            main.post {
+                if (this.characters === characters) {
+                    Toast.makeText(this, R.string.floating_failed, Toast.LENGTH_LONG).show()
+                    stop()
+                }
+            }
+        }
         characters.setPaused(paused)
         scope.launch { anima.settings.floatingTouches.collect(characters::setInteractive) }
         scope.launch { anima.framesPerSecond.collect(characters.runner::setFrameRate) }

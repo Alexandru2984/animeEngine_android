@@ -120,6 +120,13 @@ does, what Android allows, and what was verified.
 - The density is read when the service starts. If the display size
   setting changes while the characters float, they keep the old scale
   until started again.
+- **Vulkan is needed.** On a device that draws with OpenGL ES, wgpu may
+  give a framebuffer with no alpha, and each character would stand in a
+  black box over the apps below. The first window refuses such a surface,
+  and the service stops with a message: "This device's graphics cannot
+  draw characters over other apps, so they were stopped." Seen on the
+  API 26 emulator, which has no Vulkan; the app, the editor and the
+  wallpaper draw there as usual.
 
 ## What was verified
 

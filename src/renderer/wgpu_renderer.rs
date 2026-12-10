@@ -326,9 +326,17 @@ fn pick_alpha_mode(available: &[wgpu::CompositeAlphaMode]) -> Result<wgpu::Compo
     // Android's swapchains offer only `Inherit`: the window says how it is
     // composed — a surface is opaque unless the app made its window
     // translucent, and then it is composed premultiplied, as drawn here.
+    // OpenGL ES (a device without Vulkan) says `Opaque`, a mode wgpu does
+    // not apply there: the window's buffers take the EGL config's format,
+    // with its alpha, and the window decides just the same.
     #[cfg(target_os = "android")]
-    if available.contains(&wgpu::CompositeAlphaMode::Inherit) {
-        return Ok(wgpu::CompositeAlphaMode::Inherit);
+    for mode in [
+        wgpu::CompositeAlphaMode::Inherit,
+        wgpu::CompositeAlphaMode::Opaque,
+    ] {
+        if available.contains(&mode) {
+            return Ok(mode);
+        }
     }
     Err(AnimaError::other(format!(
         "no transparent alpha mode on this surface (available: {available:?}). \
@@ -589,6 +597,18 @@ impl GpuShared {
             }
         );
 
+        // wgpu's defaults where the adapter meets them. An OpenGL ES 3.0
+        // adapter (an Android device without Vulkan, or its emulator) has no
+        // compute shaders, so the defaults' compute limits are past it and
+        // the device was refused: it is asked for what it has instead, which
+        // is more than a sprite renderer draws with.
+        let available = adapter.limits();
+        let base = if wgpu::Limits::default().check_limits(&available) {
+            wgpu::Limits::default()
+        } else {
+            tracing::info!("The adapter is under wgpu's default limits; asking for its own");
+            available.clone()
+        };
         let (device, queue) = pollster::block_on(
             adapter.request_device(
                 &wgpu::DeviceDescriptor {
@@ -598,11 +618,10 @@ impl GpuShared {
                     // window spanning monitors, or HiDPI, is past 8192 and
                     // the GPU can draw it (PERF-004).
                     required_limits: wgpu::Limits {
-                        max_texture_dimension_2d: adapter
-                            .limits()
+                        max_texture_dimension_2d: available
                             .max_texture_dimension_2d
-                            .max(wgpu::Limits::default().max_texture_dimension_2d),
-                        ..wgpu::Limits::default()
+                            .max(base.max_texture_dimension_2d),
+                        ..base
                     },
                     memory_hints: Default::default(),
                 },
@@ -695,6 +714,13 @@ impl GpuShared {
             push_constant_ranges: &[],
         });
 
+        // The shader encodes to sRGB itself where the surface does not
+        // (`SURFACE_SRGB` in sprite.wgsl).
+        let fragment_constants = std::collections::HashMap::from([(
+            "SURFACE_SRGB".to_string(),
+            if surface_format.is_srgb() { 1.0 } else { 0.0 },
+        )]);
+
         // --- Render pipeline ---
         let render_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Sprite Render Pipeline"),
@@ -713,7 +739,10 @@ impl GpuShared {
                     blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &fragment_constants,
+                    ..Default::default()
+                },
             }),
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleList,

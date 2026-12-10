@@ -12,6 +12,8 @@ fails the run, so a new one is looked at before it ships.
 
     scripts/android-third-party-licenses.py            # write it
     scripts/android-third-party-licenses.py --check    # exit 1 if out of date
+    scripts/android-third-party-licenses.py --sbom OUT.json VERSION
+        # the same components as a CycloneDX 1.5 SBOM, for a release
 
 Needs the crates' sources on disk (`cargo fetch`), the Android SDK for
 Gradle, and the standard library only.
@@ -21,6 +23,7 @@ import json
 import re
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -66,6 +69,11 @@ def shipped(target: str) -> list[dict]:
 
 def maven() -> list[str]:
     """The release build's Maven libraries, as group:artifact version."""
+    return [f"{g}:{a} {v} (Apache-2.0)" for (g, a), v in sorted(maven_resolved().items())]
+
+
+def maven_resolved() -> dict[tuple[str, str], str]:
+    """(group, artifact) -> the version the release build resolves."""
     out = subprocess.run(
         ["./gradlew", "-q", ":app:dependencies", "--configuration", "releaseRuntimeClasspath"],
         cwd=REPO / "android", capture_output=True, text=True, check=True).stdout
@@ -78,7 +86,51 @@ def maven() -> list[str]:
     others = sorted(f"{g}:{a}" for g, a in resolved if not APACHE_GROUPS.match(g))
     if others:
         sys.exit("libraries from a group not known to be Apache-2.0: " + ", ".join(others))
-    return [f"{g}:{a} {v} (Apache-2.0)" for (g, a), v in sorted(resolved.items())]
+    return resolved
+
+
+def sbom(version: str) -> dict:
+    """What the app is built from, as CycloneDX: the crates its native
+    library links on Android (`cargo tree -p anima-android`, which resolves
+    that package's features alone; cargo-cyclonedx resolves the whole
+    workspace, where the core keeps its desktop features, and listed
+    windowing and audio crates the library does not have), then the Maven
+    libraries of the release build. The same lists as the notices file."""
+    crates = {(p["name"], p["version"]): p for target in TARGETS for p in shipped(target)}
+    components = [{
+        "type": "library",
+        "name": name,
+        "version": version_,
+        "purl": f"pkg:cargo/{name}@{version_}",
+        **({"licenses": [{"expression": p["license"]}]} if p.get("license") else {}),
+    } for (name, version_), p in sorted(crates.items())]
+    components += [{
+        "type": "library",
+        "group": group,
+        "name": artifact,
+        "version": version_,
+        "purl": f"pkg:maven/{group}/{artifact}@{version_}",
+        "licenses": [{"license": {"id": "Apache-2.0"}}],
+    } for (group, artifact), version_ in sorted(maven_resolved().items())]
+    # Made again from the same tree, the same document: no clock, and a
+    # serial number from what it lists.
+    serial = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([version, components], sort_keys=True))
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "serialNumber": f"urn:uuid:{serial}",
+        "version": 1,
+        "metadata": {
+            "component": {
+                "type": "application",
+                "name": "animaEngine for Android",
+                "version": version,
+                "purl": f"pkg:generic/eu.animaengine.android@{version}",
+                "licenses": [{"license": {"id": "MIT"}}],
+            },
+        },
+        "components": components,
+    }
 
 
 def sections(text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -128,6 +180,11 @@ the Gradle build.
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--sbom"]:
+        if len(sys.argv) != 4:
+            sys.exit("usage: android-third-party-licenses.py --sbom OUT.json VERSION")
+        Path(sys.argv[2]).write_text(json.dumps(sbom(sys.argv[3]), indent=2) + "\n", encoding="utf-8")
+        return 0
     text = build()
     if "--check" in sys.argv[1:]:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
