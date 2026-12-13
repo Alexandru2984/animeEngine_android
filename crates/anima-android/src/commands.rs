@@ -546,7 +546,14 @@ fn rename_scene(engine: &mut Engine, path: &Path, name: &str) -> Result<(), Stri
 /// An `.animascene` goes on the shelf, under a free name; an `.animachar`
 /// joins the scene.
 fn import_scene(engine: &mut Engine, file: &Path) -> Result<Value, String> {
-    let imported = scene_file::import(file, &scene_file::imports_dir()).map_err(|e| e.said())?;
+    // A folder of its own for each import's pictures, as the desktop makes:
+    // the import refuses one that is already there.
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let into = scene_file::fresh_dir(&scene_file::imports_dir(), &stem);
+    let imported = scene_file::import(file, &into).map_err(|e| e.said())?;
     if imported.character {
         if engine.scene.entities.len() + imported.scene.characters.len() > MAX_ENTITIES {
             scene_file::forget_unpacked(imported.dir.as_deref());
@@ -974,7 +981,7 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_exported_comes_back_in() {
+    fn a_scene_exported_comes_back_in_again_and_again() {
         let mut e = engine();
         let cache = std::env::temp_dir().join(format!("anima-cmd-export-{}", std::process::id()));
         std::fs::create_dir_all(&cache).unwrap();
@@ -986,20 +993,29 @@ mod tests {
             &cache,
         )
         .unwrap();
-        let back: Value = serde_json::from_str(
-            &run(
-                &mut e,
-                &json!({"op": "import_scene", "from": file.to_string_lossy()}).to_string(),
-                &cache,
+        // The same file twice: each import's pictures in a folder of their
+        // own. On Android the second, or one after a restore, was refused.
+        let mut pictures = Vec::new();
+        for _ in 0..2 {
+            let back: Value = serde_json::from_str(
+                &run(
+                    &mut e,
+                    &json!({"op": "import_scene", "from": file.to_string_lossy()}).to_string(),
+                    &cache,
+                )
+                .unwrap(),
             )
-            .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(back["character"], false);
-        let path = back["path"].as_str().unwrap().to_string();
-        let saved = scenes::load(Path::new(&path)).unwrap();
-        assert_eq!(saved.characters.len(), e.scene.entities.len());
-        ask(&mut e, json!({"op": "delete_scene", "path": path})).unwrap();
+            .unwrap();
+            assert_eq!(back["character"], false);
+            let path = back["path"].as_str().unwrap().to_string();
+            let saved = scenes::load(Path::new(&path)).unwrap();
+            assert_eq!(saved.characters.len(), e.scene.entities.len());
+            let picture = PathBuf::from(&saved.characters[0].asset_path);
+            assert!(picture.exists(), "{}", picture.display());
+            pictures.push(picture);
+            ask(&mut e, json!({"op": "delete_scene", "path": path})).unwrap();
+        }
+        assert_ne!(pictures[0].parent(), pictures[1].parent());
     }
 
     #[test]
