@@ -542,6 +542,21 @@ fn choose_gpu(
     Err(AnimaError::NoAdapter)
 }
 
+/// OpenGL ES alone, for a device whose Vulkan offered an adapter and then
+/// failed to start on it.
+#[cfg(target_os = "android")]
+fn gl_only(
+    make_surface: &dyn Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>>,
+) -> Result<(wgpu::Instance, wgpu::Adapter, wgpu::Surface<'static>)> {
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::GL,
+        ..Default::default()
+    });
+    let surface = make_surface(&instance)?;
+    let adapter = request_adapter(&instance, Some(&surface), false).ok_or(AnimaError::NoAdapter)?;
+    Ok((instance, adapter, surface))
+}
+
 impl GpuShared {
     /// Build the process-wide GPU state. `surface` is only used for
     /// adapter compatibility and capability queries — it is not
@@ -1608,7 +1623,25 @@ impl WgpuRenderer {
             window_height
         );
         let (instance, adapter, surface) = choose_gpu(make_surface)?;
-        let shared = GpuShared::with_adapter(instance, adapter, Some(&surface))?;
+        #[cfg(target_os = "android")]
+        let vulkan = adapter.get_info().backend == wgpu::Backend::Vulkan;
+        let (shared, surface) = match GpuShared::with_adapter(instance, adapter, Some(&surface)) {
+            Ok(shared) => (shared, surface),
+            // A phone's Vulkan driver may offer an adapter and then refuse
+            // the device. OpenGL ES may still draw: opaque, which a
+            // wallpaper and the app's own preview do not mind.
+            #[cfg(target_os = "android")]
+            Err(e) if vulkan => {
+                tracing::warn!("Vulkan could not start ({e}); trying OpenGL ES");
+                drop(surface);
+                let (instance, adapter, surface) = gl_only(make_surface)?;
+                (
+                    GpuShared::with_adapter(instance, adapter, Some(&surface))?,
+                    surface,
+                )
+            }
+            Err(e) => return Err(e),
+        };
         let primary = SurfaceState::new(&shared, surface, window_width, window_height);
         Ok(Self { shared, primary })
     }
