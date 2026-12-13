@@ -10,7 +10,7 @@ see each mode's page for what was measured.
 
 | Desktop feature | On Android | Verified |
 | --- | --- | --- |
-| Rendering (wgpu) | The same renderer, drawing into Android's surfaces: Vulkan where the device has it, OpenGL ES 3.0 otherwise; floating characters need Vulkan ([floating.md](floating.md#limits)) | Yes: Vulkan on API 35, OpenGL ES on API 26 |
+| Rendering (wgpu) | The same renderer, drawing into Android's surfaces: Vulkan where the device has it, OpenGL ES 3.0 otherwise, or when Vulkan fails to start; floating characters need Vulkan ([floating.md](floating.md#limits)) | Yes: Vulkan on API 35, OpenGL ES on API 26, and after a forced Vulkan failure on API 35 |
 | Characters from PNG, GIF, WebP, JPEG | Imported into the app's library with the system file picker (SAF); a picture that does not open is refused, not kept | Yes |
 | Characters from MP4 (H.264) | Imported the same way; decoded by the device's MediaCodec — see [Video](#video) | Yes |
 | Asset caps (4096 px, 600 frames, 256 MiB decoded, 200 MB file) | The same core checks | Yes (600-frame cap) |
@@ -19,8 +19,8 @@ see each mode's page for what was measured.
 | Physics, bumping, throwing | Yes; a character is thrown by dragging it | Yes |
 | Undo / redo | In the editor | Yes |
 | Named scenes | Saved, opened, renamed, duplicated, deleted | Opening and saving |
-| `.animascene` / `.animachar` | Exported and imported through SAF | Not yet on a device |
-| Backup (`.animabackup`) | Back up and restore in Settings | Not yet on a device |
+| `.animascene` / `.animachar` | Exported and imported through SAF | A scene exported and imported through the picker on the emulator; not yet on a device |
+| Backup (`.animabackup`) | Back up and restore in Settings | Through the picker on the emulator; not yet on a device |
 | Reduce motion, frame rate, battery | In Settings; battery saver lowers the frame rate | Yes |
 | Hot-reload | The wallpaper and the floating characters take up every save of the app | Yes |
 | Over other apps / under them | Floating characters over apps ([floating.md](floating.md)); the live wallpaper under them ([wallpaper.md](wallpaper.md)) | Yes |

@@ -14,6 +14,13 @@ page gathers what concerns the whole app.
   account. Nothing is collected; there is nowhere to send it.
 - **Licences on the device.** Settings → About → Open-source licences
   reads them from the APK.
+- **Diagnostics stay on the device.** Settings → Diagnostics shows the
+  app's and Android's versions, the phone's model, the GPU and the
+  engines' last failures. The failures are kept in memory only, never
+  written to a file. The text leaves the screen only when the person taps
+  Copy, and goes where they paste it.
+- **A privacy policy** for Google Play says the same, in English and
+  Romanian: [privacy-policy.md](privacy-policy.md).
 
 ## Permissions
 
@@ -125,8 +132,8 @@ only the one document the user picked, and keeps no lasting access to it.
    - every entry named `assets/<number>/<name>.<ext>`, so nothing can
      reach outside its folder;
    - every picture checked as a dropped file would be;
-   - written into a fresh folder, which is removed again if anything
-     fails.
+   - written into a fresh folder of its own for each import or restore,
+     which is removed again if anything fails.
 6. **A config that cannot be read** is set aside as
    `config.toml.bak-corrupt`, the default scene is loaded, and the app
    says so once, in the user's language. That is the desktop's banner,

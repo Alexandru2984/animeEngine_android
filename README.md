@@ -42,8 +42,9 @@ native Android interface (Kotlin, Jetpack Compose, Material 3).
 
 - Android 8.0 (API 26) or later. The app targets API 37.
 - A 64-bit device: `arm64-v8a` (phones) or `x86_64` (the emulator).
-- OpenGL ES 3.0. The engine draws with Vulkan where the device has it;
-  the floating characters need Vulkan.
+- OpenGL ES 3.0. The engine draws with Vulkan where the device has it,
+  and with OpenGL ES where Vulkan is missing or fails to start; the
+  floating characters need Vulkan.
 - 16 KB memory pages are supported.
 
 ## Install
@@ -138,6 +139,11 @@ Tests, the emulator, the workflows and how a release is built:
   where.
 - [Release](docs/android/release.md): building, signing and checking a
   release.
+- [Testing on a phone](docs/android/device-testing.md): what to install,
+  what to try, and what to send back.
+- [Google Play Console](docs/android/play-console.md): the listing, the
+  forms' answers and the closed test; the
+  [privacy policy](docs/android/privacy-policy.md).
 - [Implementation report](docs/android/implementation-report.md).
 
 This repository started from the desktop project's history. The desktop's

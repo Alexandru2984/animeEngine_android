@@ -25,7 +25,7 @@ Play, and getting there takes steps only the owner can take
 | Android | minSdk 26, targetSdk 37; `arm64-v8a` and `x86_64`; 16 KB pages |
 | Size | Release APK 24.5 MB, both ABIs |
 | Strings | English and Romanian, every user-facing string |
-| Tests | 35 native, 13 Kotlin unit, 15 instrumented; the desktop's own suite |
+| Tests | 35 native, 13 Kotlin unit, 16 instrumented; the desktop's own suite |
 
 ## What was built
 
@@ -73,7 +73,7 @@ in the page linked.
 - **The desktop:** its whole suite and clippy, after every change to the
   core.
 - **Kotlin:** 13 unit tests; Android lint, with warnings as errors.
-- **Instrumented tests:** 15, run on API 35 (Vulkan) and API 26 (OpenGL
+- **Instrumented tests:** 16, run on API 35 (Vulkan) and API 26 (OpenGL
   ES 3.0) emulators ([development.md](development.md#instrumented-tests)).
 - **Builds:** every APK and bundle is checked by
   `scripts/android-verify.py`: ABIs, 16 KB alignment, linking, the
@@ -81,7 +81,8 @@ in the page linked.
   is in the native library.
 - **By hand on the emulator:** every mode and screen, measured
   ([performance.md](performance.md), [wallpaper.md](wallpaper.md),
-  [floating.md](floating.md)).
+  [floating.md](floating.md)). Through the system's file picker on API 35:
+  back up, restore, export a scene and import it, import a picture.
 - **On GitHub:** Android CI passes; the instrumented tests pass on its
   API 35 and API 26 emulators (15 each); a run by hand of the release
   workflow builds the unsigned APK and bundle with their notices, SBOM,
@@ -105,6 +106,28 @@ turned up four faults:
    but not one, was accepted, and failed only when added to the scene.
    Pictures are now read as far as their size before they are kept.
 
+### Found since, before the first phone test
+
+5. **A scene could be imported once.** The library gave the core the
+   imports folder itself to unpack into, instead of a new folder in it,
+   and the core refuses a folder that exists. The first import made it,
+   and every later one, or any after a restore, failed with "the folder
+   for its pictures is taken". Driving the file picker on the emulator
+   found it; the library's test imported once, into a clean folder. Each
+   import now gets a folder of its own, as on the desktop, and the test
+   imports the same file twice.
+6. **No fallback when Vulkan fails to start.** A phone whose Vulkan
+   driver offers an adapter, then refuses the device, had no renderer.
+   The renderer now tries OpenGL ES on Android, where the floating
+   characters are refused as on any OpenGL ES device. Tested by forcing
+   the Vulkan failure in a local build on the emulator; no real driver
+   has failed in front of us.
+7. **Diagnostics that could not be sent.** Settings → Diagnostics now
+   also names the app's and Android's versions, the phone and the GPU
+   last drawn on, and the last engine failures of the app, the wallpaper
+   and the floating characters (kept in memory only), with a Copy button
+   ([device-testing.md](device-testing.md#what-to-send-back)).
+
 ## Known limitations
 
 - Floating characters need Vulkan; on devices that draw with OpenGL ES
@@ -120,9 +143,12 @@ turned up four faults:
 
 - **No real device.** Every run and measurement is on an emulator. Battery
   use, real GPUs' drivers and real decoders are unknown.
-- **The system file picker was never driven:** export, import, backup and
-  restore of files. The engine's side of each is tested; the picker is
-  not.
+- **The system file picker was driven on the emulator only** (API 35):
+  backup, restore, scene export and import, picture import. Not on a
+  phone, and not by a test: an instrumented test cannot drive the
+  system's picker.
+- **Restoring a backup twice adds its scenes twice**, under free names.
+  The core does that on the desktop too: a restore never overwrites.
 - **TalkBack itself was not used.** The controls' names were read from the
   accessibility tree.
 - **The release workflow has never run from a tag**, only by hand, where
@@ -140,12 +166,13 @@ turned up four faults:
 
 For the owner, in order:
 
-1. Install the debug APK from Android CI on your own phone and use every
-   mode, including export, import, backup and restore.
+1. Test on your own phone, with the release build signed with the debug
+   key: [device-testing.md](device-testing.md).
 2. Decide whether the first Play release includes the floating
    characters. The `specialUse` declaration is the review risk.
-3. Make an upload key, write the privacy policy, set up the Play Console
-   listing and its forms ([release.md](release.md#4-google-play)).
+3. Make an upload key, publish the privacy policy
+   ([privacy-policy.md](privacy-policy.md)), and fill in the Play Console
+   listing and its forms ([play-console.md](play-console.md)).
 4. Tag a first pre-release (`android-v0.1.0-alpha.1`), sign its bundle, and
    start the closed test: 12 testers for 14 days, for a new personal
    account.

@@ -160,8 +160,11 @@ Still to do, by the owner:
 
 - Run the app on at least one real phone. Every measurement so far is from
   an emulator ([performance.md](performance.md)).
-- Export, import, back up and restore through the system's file picker.
-  This was never tried on a device: the instrumented tests reach the
-  engine below the picker.
-- Make the upload key, write the privacy policy, and fill in the Play
-  Console's forms.
+  [device-testing.md](device-testing.md) says what to install and what
+  to try.
+- Export, import, back up and restore through the system's file picker
+  on the phone. On the emulator all four work; the instrumented tests
+  reach the engine below the picker.
+- Make the upload key, publish the privacy policy
+  ([privacy-policy.md](privacy-policy.md)), and fill in the Play
+  Console's forms with [play-console.md](play-console.md)'s answers.

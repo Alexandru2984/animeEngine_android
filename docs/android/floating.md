@@ -126,7 +126,8 @@ does, what Android allows, and what was verified.
   and the service stops with a message: "This device's graphics cannot
   draw characters over other apps, so they were stopped." Seen on the
   API 26 emulator, which has no Vulkan; the app, the editor and the
-  wallpaper draw there as usual.
+  wallpaper draw there as usual. The same happens on a device whose
+  Vulkan fails to start, where the renderer falls back to OpenGL ES.
 
 ## What was verified
 

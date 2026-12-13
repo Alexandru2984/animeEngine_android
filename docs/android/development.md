@@ -51,9 +51,10 @@ so a second variant does not build the library again.
 `android/app/src/androidTest` holds two classes:
 
 - **`AppTest`** drives the app through its screens: launch and drawing,
-  every screen and back, saving a scene, moving a character and undoing
-  it, recreation and rotation, the wallpaper's backdrop and service, and
-  the floating characters with and without the overlay permission.
+  every screen and back, the diagnostics and their Copy button, saving a
+  scene, moving a character and undoing it, recreation and rotation, the
+  wallpaper's backdrop and service, and the floating characters with and
+  without the overlay permission.
 - **`EngineTest`** asks the app's engine directly, below the system's file
   picker (which a test cannot drive):
   - importing, using and deleting a picture;
@@ -96,6 +97,9 @@ Run on two emulators (x86_64, SwiftShader):
 - **API 26** (OpenGL ES 3.0), with the overlay permission: 13 passed, 2
   skipped (the permission absent, or Vulkan). Without it, the suite of 14
   before the last test was added: 13 passed, 1 skipped.
+- The suite of 16, with the diagnostics test, on 13 December 2026:
+  `OK (16 tests)` on API 35 (host GPU) and on API 26. On GitHub's
+  emulators, the suite of 15 passed on both.
 
 The API 26 run is what found that the renderer could not start on OpenGL
 ES, and that floating windows there would be opaque

@@ -147,7 +147,8 @@ The core's wgpu renderer draws straight into Android's surfaces (a
 `SurfaceView`'s, a wallpaper's, an overlay window's):
 
 - **Vulkan** where the device has it.
-- **OpenGL ES 3.0** otherwise, as on the API 26 emulator. There the
+- **OpenGL ES 3.0** otherwise, as on the API 26 emulator, or when
+  Vulkan offers an adapter and then fails to start on it. There the
   floating characters are refused: wgpu's framebuffer may have no alpha,
   and each character would stand in a black box over other apps
   ([floating.md](floating.md#limits)).
