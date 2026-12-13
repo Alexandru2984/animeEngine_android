@@ -695,7 +695,12 @@ impl Engine {
                     view.renderer.shared.texture_bytes()
                 ));
             }
-            None => out.push("surface=none".into()),
+            None => {
+                out.push("surface=none".into());
+                if let Some(gpu) = LAST_GPU.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                    out.push(format!("last_gpu={gpu}"));
+                }
+            }
         }
         if let Some(floating) = &self.floating {
             out.push(format!("floating_windows={}", floating.attached()));
@@ -764,8 +769,18 @@ pub(crate) fn build_renderer(
     let mut renderer = WgpuRenderer::with_surface_from(&make, units.0, units.1)
         .map_err(|e| format!("the renderer could not start: {e}"))?;
     renderer.primary.set_pixel_scale(&renderer.shared, scale);
+    let info = renderer.shared.adapter.get_info();
+    *LAST_GPU.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!(
+        "{:?} {} ({} {})",
+        info.backend, info.name, info.driver, info.driver_info
+    ));
     Ok(renderer)
 }
+
+/// The GPU the last renderer in this process was made on, for diagnostics
+/// read while no surface shows (the app's settings): Vulkan, or OpenGL ES
+/// where Vulkan is missing or would not start.
+static LAST_GPU: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 #[cfg(test)]
 mod tests {

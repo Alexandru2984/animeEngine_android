@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -44,7 +46,7 @@ sealed interface EngineStatus {
  */
 class EngineRunner(
     context: Context,
-    name: String,
+    private val name: String,
     private val editable: Boolean = true,
     /** Pixels a dp, for an engine showing floating characters rather than one surface (`crates/anima-android/src/floating.rs`). */
     private val floatingDensity: Float? = null,
@@ -360,8 +362,10 @@ class EngineRunner(
     }
 
     private fun fail(e: EngineException) {
-        Log.w(TAG, "Engine failed: ${e.message}")
-        _status.value = EngineStatus.Failed(e.message ?: "unknown engine error")
+        val message = e.message ?: "unknown engine error"
+        Log.w(TAG, "Engine failed: $message")
+        record(name, message)
+        _status.value = EngineStatus.Failed(message)
     }
 
     private inline fun <T> call(block: () -> T): T? = try {
@@ -399,6 +403,22 @@ class EngineRunner(
 
         fun intervalFor(framesPerSecond: Int): Long =
             1_000_000_000L / framesPerSecond.coerceIn(1, 120)
+
+        private const val MAX_FAILURES = 8
+        private val failures = mutableListOf<String>()
+
+        /**
+         * The last few failures of every runner in this process, oldest
+         * first, for the diagnostics a person may copy: the wallpaper's and
+         * the floating characters' too, which no screen of the app shows.
+         * Kept in memory only, and gone with the process.
+         */
+        fun recentFailures(): List<String> = synchronized(failures) { failures.toList() }
+
+        private fun record(name: String, message: String) = synchronized(failures) {
+            if (failures.size == MAX_FAILURES) failures.removeAt(0)
+            failures.add("${LocalTime.now().truncatedTo(ChronoUnit.SECONDS)} $name: $message")
+        }
     }
 }
 

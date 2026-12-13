@@ -11,6 +11,7 @@
     <string name="action_resume">Continuă</string>
     <string name="action_diagnostics">Diagnosticare</string>
     <string name="action_close">Închide</string>
+    <string name="action_copy">Copiază</string>
     <string name="action_back">Înapoi</string>
     <string name="action_cancel">Anulează</string>
     <string name="action_save">Salvează</string>
@@ -26,8 +27,8 @@
     <string name="action_to_front">Adu în față</string>
     <string name="action_to_back">Trimite în spate</string>
 
-    <string name="diagnostics_title">Diagnosticarea motorului</string>
-    <string name="diagnostics_unavailable">Motorul nu are informații de diagnosticare de afișat.</string>
+    <string name="diagnostics_hint">Aplicația, acest dispozitiv și motorul, de trimis împreună cu o problemă. Nimic nu pleacă de pe telefon dacă nu le trimiți tu.</string>
+    <string name="diagnostics_copied">Diagnosticare copiată</string>
 
     <string name="home_unsaved_scene">Scenă nesalvată sub un nume</string>
     <plurals name="home_characters">

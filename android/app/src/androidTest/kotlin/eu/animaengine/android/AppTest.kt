@@ -2,10 +2,12 @@ package eu.animaengine.android
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.provider.Settings
 import android.service.wallpaper.WallpaperService
 import androidx.compose.ui.test.hasSetTextAction
@@ -96,6 +98,29 @@ class AppTest {
         compose.waitForText(string(R.string.settings_about))
         goBack()
         home()
+    }
+
+    @Test
+    fun diagnosticsNameTheDeviceAndAreCopied() {
+        home()
+        compose.onNodeWithContentDescription(string(R.string.settings_title)).performClick()
+        compose.waitForDescription(back)
+        compose.onNodeWithText(string(R.string.action_diagnostics)).performScrollTo().performClick()
+        compose.waitForText("device=${Build.MANUFACTURER} ${Build.MODEL}", substring = true)
+        compose.onNodeWithText(string(R.string.action_copy)).performClick()
+        var copied = ""
+        waitFor("the diagnostics on the clipboard") {
+            compose.runOnUiThread {
+                val clipboard = anima.getSystemService(ClipboardManager::class.java)
+                copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            }
+            copied.contains("engine_version=")
+        }
+        assertTrue(copied, copied.contains("android=${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"))
+        // The GPU: the surface's, or, with none on this screen, the last one drawn on.
+        assertTrue(copied, copied.contains("backend=") || copied.contains("last_gpu="))
+        compose.onNodeWithText(string(R.string.action_close)).performClick()
+        compose.waitForText(string(R.string.settings_about))
     }
 
     @Test

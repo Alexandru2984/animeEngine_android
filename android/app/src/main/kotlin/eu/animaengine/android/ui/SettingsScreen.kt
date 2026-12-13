@@ -1,10 +1,14 @@
 package eu.animaengine.android.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -50,6 +54,7 @@ import eu.animaengine.android.data.ThemeMode
 import eu.animaengine.android.data.Transfers
 import eu.animaengine.android.engine.EngineDirectories
 import eu.animaengine.android.engine.EngineException
+import eu.animaengine.android.engine.EngineRunner
 import eu.animaengine.android.engine.EngineSettings
 import eu.animaengine.android.engine.FrameRate
 import kotlinx.coroutines.Dispatchers
@@ -114,7 +119,22 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         messages.emit(res.getString(R.string.settings_cache_cleared))
     }
 
-    suspend fun diagnostics(): String? = withContext(Dispatchers.IO) { anima.engine.diagnostics() }
+    /**
+     * What to send with a problem: the app, the device and the engine, and
+     * the last failures of any engine in this process. Shown, and copied
+     * only when the person asks.
+     */
+    suspend fun diagnostics(): String = withContext(Dispatchers.IO) {
+        buildString {
+            appendLine("app=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}")
+            appendLine("android=${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("device=${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("abis=${Build.SUPPORTED_ABIS.joinToString(",")}")
+            appendLine("status=${anima.engine.status.value}")
+            anima.engine.diagnostics()?.let(::appendLine)
+            EngineRunner.recentFailures().forEach { appendLine("failure=$it") }
+        }.trimEnd()
+    }
 
     private fun measureCache() = viewModelScope.launch {
         cacheBytes = withContext(Dispatchers.IO) { sizeOf(getApplication<Application>().cacheDir) }
@@ -149,7 +169,6 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onLicences:
     ShowMessages(viewModel.messages, snackbar)
     val theme by viewModel.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
     var diagnostics by remember { mutableStateOf<String?>(null) }
-    var showDiagnostics by remember { mutableStateOf(false) }
 
     val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
         if (it != null) viewModel.backup(it)
@@ -256,32 +275,42 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onLicences:
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.action_diagnostics)) },
+                supportingContent = { Text(stringResource(R.string.diagnostics_hint)) },
                 modifier = Modifier.clickable {
-                    scope.launch {
-                        diagnostics = viewModel.diagnostics()
-                        showDiagnostics = true
-                    }
+                    scope.launch { diagnostics = viewModel.diagnostics() }
                 },
             )
         }
     }
 
-    if (showDiagnostics) {
+    diagnostics?.let { text ->
         AlertDialog(
-            onDismissRequest = { showDiagnostics = false },
+            onDismissRequest = { diagnostics = null },
             confirmButton = {
-                TextButton(onClick = { showDiagnostics = false }) { Text(stringResource(R.string.action_close)) }
+                TextButton(onClick = { diagnostics = null }) { Text(stringResource(R.string.action_close)) }
             },
-            title = { Text(stringResource(R.string.diagnostics_title)) },
+            dismissButton = {
+                TextButton(onClick = { copy(context, text) }) { Text(stringResource(R.string.action_copy)) }
+            },
+            title = { Text(stringResource(R.string.action_diagnostics)) },
             text = {
                 Text(
-                    text = diagnostics ?: stringResource(R.string.diagnostics_unavailable),
+                    text = text,
                     fontFamily = FontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
         )
+    }
+}
+
+/** Put [text] on the clipboard; Android 13 and later say so themselves. */
+private fun copy(context: Context, text: String) {
+    val label = context.getString(R.string.action_diagnostics)
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
     }
 }
 
