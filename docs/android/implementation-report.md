@@ -179,8 +179,9 @@ For the owner, in order:
 
 1. Test on your own phone, with the release build signed with the debug
    key: [device-testing.md](device-testing.md).
-2. Decide whether the first Play release includes the floating
-   characters. The `specialUse` declaration is the review risk.
+2. ~~Decide whether the first Play release includes the floating
+   characters.~~ Decided on 20 December 2026: it does. If the review of
+   the `specialUse` declaration takes longer, the release waits.
 3. Make an upload key, publish the privacy policy
    ([privacy-policy.md](privacy-policy.md)), and fill in the Play Console
    listing and its forms ([play-console.md](play-console.md)).

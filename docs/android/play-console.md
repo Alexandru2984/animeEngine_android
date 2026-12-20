@@ -116,8 +116,10 @@ foreground service: type `specialUse`.
 
   Upload it unlisted (YouTube, for example) and paste the link.
 
-If Google refuses `specialUse`, a first release can leave the floating
-characters out: the wallpaper and the app do not need them.
+The first release keeps the floating characters (the owner's decision, 20
+December 2026), however long the review takes. Only if Google refuses
+`specialUse` could a release leave them out: the wallpaper and the app do
+not need them.
 
 ## The closed test (new personal account)
 
