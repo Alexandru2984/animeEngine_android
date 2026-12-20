@@ -46,6 +46,11 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
     private val stack = ArrayList<CharacterWindow>(NativeEngine.MAX_FLOATING)
     private var interactive = interactive
 
+    // Set on the main thread: whether the screen is on and unlocked, and
+    // whether they step aside; drawn only when shown and not aside.
+    private var shown = true
+    @Volatile private var aside = false
+
     /**
      * Told, on the engine thread, when a window cannot be drawn on: then
      * none can be, as on a device whose graphics cannot draw see-through
@@ -67,7 +72,29 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
     fun setPaused(paused: Boolean) = runner.setPaused(paused)
 
     /** Whether anyone can see them: with the screen off or locked, nothing is drawn. */
-    fun setShown(shown: Boolean) = runner.setVisible(shown)
+    fun setShown(shown: Boolean) {
+        this.shown = shown
+        runner.setVisible(shown && !aside)
+    }
+
+    /**
+     * Step aside while the scene is being edited in the app: every window
+     * taken away and nothing drawn. Coming back, the engine first takes up
+     * what the editor saved, so the characters return as it left them,
+     * rather than as they were, then changed a moment later.
+     */
+    fun setAside(aside: Boolean) {
+        if (this.aside == aside) return
+        this.aside = aside
+        if (aside) {
+            // Drawing stops first: a frame between would show the windows again.
+            runner.setVisible(false)
+            runner.onEngineThread { takeAwayWindows() }
+        } else {
+            runner.onEngineThread { handle -> NativeEngine.call(handle, FOLLOW_SAVES) }
+            runner.setVisible(shown)
+        }
+    }
 
     /** The display turned or changed size: the characters walk on it as it now is. */
     fun displayChanged() {
@@ -77,12 +104,14 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
 
     /** Take every window away, then end the engine. */
     fun release() {
-        runner.onEngineThread {
-            stack.forEach { it.hide() }
-            stack.clear()
-            windows.fill(null)
-        }
+        runner.onEngineThread { takeAwayWindows() }
         runner.release()
+    }
+
+    private fun takeAwayWindows() {
+        stack.forEach { it.hide() }
+        stack.clear()
+        windows.fill(null)
     }
 
     /**
@@ -92,6 +121,7 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
      * shown again, in order — only when the scene's order changes.
      */
     private fun place(handle: Long) {
+        if (aside) return
         val rects = NativeEngine.floatingWindows(handle) ?: return
         val layers = IntArray(windows.size)
         for (slot in windows.indices) {
@@ -258,6 +288,9 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
 
         /** `NativeEngine.floatingWindows` gives this many numbers a slot. */
         const val WINDOW_INTS = 5
+
+        /** Take up the app's last save now (`crates/anima-android/src/commands.rs`). */
+        const val FOLLOW_SAVES = "{\"op\":\"follow_saves\"}"
 
         /** A context for windows above other apps on the main display. */
         fun overlayContext(context: Context): Context {

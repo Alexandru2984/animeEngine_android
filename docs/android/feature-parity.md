@@ -22,7 +22,7 @@ see each mode's page for what was measured.
 | `.animascene` / `.animachar` | Exported and imported through SAF | A scene exported and imported through the picker on the emulator; not yet on a device |
 | Backup (`.animabackup`) | Back up and restore in Settings | Through the picker on the emulator; not yet on a device |
 | Reduce motion, frame rate, battery | In Settings; battery saver lowers the frame rate | Yes |
-| Hot-reload | The wallpaper and the floating characters take up every save of the app | Yes |
+| Hot-reload | The wallpaper and the floating characters take up every save of the app. The floating characters step aside while the scene is edited, and come back with its last save | Yes |
 | Over other apps / under them | Floating characters over apps ([floating.md](floating.md)); the live wallpaper under them ([wallpaper.md](wallpaper.md)) | Yes |
 | Languages | English and Romanian screens; the engine's messages follow the screens' language | Yes (Romanian) |
 | Accessibility | Every control named for TalkBack — sliders by their label and value, the position arrows as "Move left" and so on; buttons and lists instead of every gesture (character chips select, arrows move) | Names read from the accessibility tree; a pass with TalkBack itself not yet |

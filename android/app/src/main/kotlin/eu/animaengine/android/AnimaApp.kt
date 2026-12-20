@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -81,6 +82,38 @@ class AnimaApp : Application() {
     /** For work that must finish after the screen that started it closes: the editor's last save. */
     val scope = MainScope()
 
+    /** Editors open, their last save not yet written: one, or none. */
+    private val editors = MutableStateFlow(0)
+
+    /** Whether a screen of the app is started, a rotation's restart aside. */
+    private val inFront = MutableStateFlow(false)
+
+    /** Whether a file picker the app opened is in front of it. */
+    private val picking = MutableStateFlow(false)
+
+    /**
+     * Whether the floating characters step aside: while the scene is being
+     * edited, with the app, or a picker it opened, in front. Over the
+     * editor they walked about on their own, and each save of it — a
+     * character added — appeared on them at once. Leaving the app with the
+     * editor open brings them back.
+     */
+    val floatingAside: Flow<Boolean> by lazy {
+        combine(editors, inFront, picking) { editing, front, picker -> editing > 0 && (front || picker) }
+            .distinctUntilChanged()
+    }
+
+    /** The editor opened. */
+    fun editorOpened() = editors.update { it + 1 }
+
+    /** An editor closed, and its last save is written. */
+    fun editorClosed() = editors.update { (it - 1).coerceAtLeast(0) }
+
+    /** A file picker opened from the app, or answered. */
+    fun setPicking(open: Boolean) {
+        picking.value = open
+    }
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(OutOfSight())
@@ -92,19 +125,23 @@ class AnimaApp : Application() {
      * the floating characters, so Android would not reclaim them: the
      * engine lets go of them, and makes them again when next asked.
      * (Android's own signal, `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`, never
-     * comes while those keep the process in the foreground.)
+     * comes while those keep the process in the foreground.) It also says
+     * whether the app is in front, for the floating characters to step
+     * aside from the editor.
      */
     private inner class OutOfSight : ActivityLifecycleCallbacks {
         private var started = 0
 
         override fun onActivityStarted(activity: Activity) {
             started++
+            inFront.value = true
         }
 
         override fun onActivityStopped(activity: Activity) {
             started--
-            if (started == 0 && !activity.isChangingConfigurations && engineMade.isInitialized()) {
-                engine.sleep()
+            if (started == 0 && !activity.isChangingConfigurations) {
+                inFront.value = false
+                if (engineMade.isInitialized()) engine.sleep()
             }
         }
 

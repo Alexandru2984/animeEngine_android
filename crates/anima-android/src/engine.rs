@@ -7,7 +7,7 @@
 //! app directories, the language, the picture detail).
 
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anima_engine::audio::AudioHost;
 use anima_engine::config::AppConfig;
@@ -329,6 +329,49 @@ impl Engine {
             Poll::Failed(reason) => tracing::warn!("The saved scene could not be read: {reason}"),
             Poll::WorkerLost => tracing::warn!("The saved scene's reader stopped"),
             Poll::Idle | Poll::Discarded => {}
+        }
+    }
+
+    /// Take up the scene the app saved, now, if it changed since this
+    /// viewer last read it, waiting for the read at most two seconds.
+    /// Whether it did.
+    ///
+    /// For a viewer coming back into sight after the app changed the
+    /// scene: the floating characters, after the editor. Their first frame
+    /// then shows the new scene, rather than the old one until a poll
+    /// (`follow_saves`) swaps it in a moment later.
+    pub(crate) fn follow_saves_now(&mut self) -> bool {
+        let Some(watcher) = self.watcher.as_mut() else {
+            return false;
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        watcher.check_soon();
+        let reloaded = loop {
+            match watcher.poll(false) {
+                Poll::Ready(reloaded) => break Some(reloaded),
+                Poll::Failed(reason) => {
+                    tracing::warn!("The saved scene could not be read: {reason}");
+                    break None;
+                }
+                Poll::WorkerLost => {
+                    tracing::warn!("The saved scene's reader stopped");
+                    break None;
+                }
+                // A read under way: its answer is near.
+                Poll::Idle | Poll::Discarded if watcher.waiting() && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                // Nothing saved since, or no answer in time: the poll
+                // takes it up when it comes.
+                Poll::Idle | Poll::Discarded => break None,
+            }
+        };
+        match reloaded {
+            Some(reloaded) => {
+                self.take_up(*reloaded);
+                true
+            }
+            None => false,
         }
     }
 
@@ -865,6 +908,35 @@ mod tests {
         viewer.take_up(Reloaded { config, scene });
         assert_eq!(viewer.character_count(), 1);
         assert!(viewer.selection.selected_ids(&viewer.scene).is_empty());
+    }
+
+    #[test]
+    fn a_viewer_coming_back_takes_up_the_last_save_at_once() {
+        crate::test_dirs();
+        let cache = std::env::temp_dir();
+        let mut viewer = Engine::viewer();
+        // A save since the viewer last read the file: its time moves on.
+        // The content stays, for the other tests reading it meanwhile.
+        let path = AppConfig::config_path();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + Duration::from_secs(2))
+            .unwrap();
+        let answer: serde_json::Value = serde_json::from_str(
+            &crate::commands::run(&mut viewer, r#"{"op":"follow_saves"}"#, &cache).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(answer["took_up"], true);
+        assert_eq!(viewer.character_count(), viewer.config.characters.len());
+        // The app's own engine makes the saves: it has none to follow.
+        let mut editor = Engine::load();
+        let answer: serde_json::Value = serde_json::from_str(
+            &crate::commands::run(&mut editor, r#"{"op":"follow_saves"}"#, &cache).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(answer["took_up"], false);
     }
 
     #[test]

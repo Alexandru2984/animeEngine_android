@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.service.wallpaper.WallpaperService
 import androidx.compose.ui.test.hasSetTextAction
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import eu.animaengine.android.Fixture.TIMEOUT_MS
 import eu.animaengine.android.Fixture.anima
 import eu.animaengine.android.Fixture.engine
@@ -257,6 +259,29 @@ class AppTest {
         assertEquals(FloatingState.STOPPED, FloatingService.state.value)
     }
 
+    /** While the scene is edited, they are out of its way; after, they come back. */
+    @Test
+    fun floatingCharactersStepAsideFromTheEditor() {
+        assumeTrue("the overlay permission is the user's to give", Settings.canDrawOverlays(anima))
+        home()
+        assumeFalse("OpenGL ES here: floatingStopsWhereItCannotBeSeeThrough", drawsWithOpenGl())
+        FloatingService.start(anima)
+        try {
+            waitFor("the characters to float") { characterWindows() > 0 }
+            compose.onNodeWithText(string(R.string.home_edit_scene)).performClick()
+            compose.waitForDescription(back)
+            waitFor("the characters to step aside from the editor") { characterWindows() == 0 }
+            // Still running, only out of the way.
+            assertEquals(FloatingState.RUNNING, FloatingService.state.value)
+            goBack()
+            home()
+            waitFor("the characters to come back") { characterWindows() > 0 }
+        } finally {
+            FloatingService.stop(anima)
+            waitFor("the service to stop") { !floatingServiceRunning() }
+        }
+    }
+
     /** Where they would stand in black boxes over the apps below, they stop by themselves. */
     @Test
     fun floatingStopsWhereItCannotBeSeeThrough() {
@@ -282,6 +307,13 @@ class AppTest {
     /** Whether the app's engine draws through OpenGL ES, as a device without Vulkan does. */
     private fun drawsWithOpenGl(): Boolean = anima.engine.diagnostics().orEmpty().contains("backend=Gl")
 
+    /** The floating characters' windows on screen, as the window manager lists them. */
+    private fun characterWindows(): Int {
+        val dump = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window windows")
+        val text = ParcelFileDescriptor.AutoCloseInputStream(dump).bufferedReader().use { it.readText() }
+        return CHARACTER_WINDOW.findAll(text).count()
+    }
+
     @Suppress("DEPRECATION") // Still answers with the caller's own services.
     private fun floatingServiceRunning(): Boolean =
         anima.getSystemService(ActivityManager::class.java)
@@ -291,5 +323,8 @@ class AppTest {
     private companion object {
         /** Long enough for a service to start and stop on a slow emulator. */
         const val SETTLE_MS = 3_000L
+
+        /** A floating character's window in `dumpsys window windows`: its title, once each. */
+        val CHARACTER_WINDOW = Regex("""^\s*Window #\d+ Window\{\S+ u\d+ animaEngine character\}""", RegexOption.MULTILINE)
     }
 }

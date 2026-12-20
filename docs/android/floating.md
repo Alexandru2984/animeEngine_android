@@ -91,6 +91,22 @@ does, what Android allows, and what was verified.
 - **Configuration changes.** On rotation or a change of display size, the
   stage becomes the display as it is now, and characters outside it are
   brought in.
+- **Out of the editor's way.** While the scene is being edited, the
+  characters step aside: every window is taken away and nothing is drawn.
+  This covers the library opened from the editor and the system's file
+  picker opened from there (`AnimaApp.floatingAside`). The service keeps
+  running and its notification stays.
+  - Before this, they kept walking over the editor, on their own. Each
+    save of an edit then appeared on them at once: a character imported
+    and added popped up among them.
+  - When the editor closes, its last save is written first. The engine
+    then takes it up before its first frame (`follow_saves`), so the
+    characters come back showing the scene as it was left.
+  - Leaving the app with the editor still open (Home, another app) brings
+    them back; coming back to the editor sends them away again.
+  - The file picker belongs to Android, and the app cannot tell when it
+    leaves the screen. Leaving the app from the picker keeps them aside
+    until the picker is answered or closed.
 
 ## Touch
 
@@ -153,6 +169,9 @@ is not a phone: these numbers say nothing about a device's battery.
 | Permission taken back while floating | The service stopped by itself: 0 windows, no service, same process |
 | Rotation (app in front) | The stage became 2340×1080 and the characters were placed inside it again |
 | Stopping | No "Handler on a dead thread" warnings after the engine thread was changed to quit last |
+| Editing (20 Dec 2026, 16-character scene) | `dumpsys window windows` counted 8 windows on the app's home and 0 in the editor. Still 0 in the library opened from it, in the system file picker, and back in the library after importing a picture. Still 0 back in the editor after adding the picture to the scene |
+| Leaving the editor | 0, 0, 3, then 8 windows, sampled every 0.25 s. The log reads "Took up the saved scene: 17 character(s)" before "Engine running"; the new picture floated with the others |
+| Home with the editor open | 8 windows over the launcher; 0 again back in the editor; 8 on the app's home |
 
 One ANR was seen during the lock-screen test: "Input dispatching timed
 out (Application does not have a focused window)". It came after a MENU

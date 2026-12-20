@@ -80,6 +80,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     init {
+        // The floating characters step aside until the editor has closed.
+        anima.editorOpened()
         runner.setEditing(true)
         apply { client.setEditing(true) }
     }
@@ -124,10 +126,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         runner.setEditing(false)
         // The editor's last edit is saved as it closes; the app outlives it.
+        // The floating characters come back once it is, and show it.
         anima.scope.launch {
             try {
                 client.setEditing(false)
             } catch (_: EngineException) {
+            } finally {
+                anima.editorClosed()
             }
         }
     }

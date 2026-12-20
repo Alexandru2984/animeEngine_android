@@ -45,7 +45,8 @@ enum class FloatingState { STOPPED, RUNNING, PAUSED }
  * that permission back, it stops. It is never started by the system — not
  * after a reboot, not after its process ends (`START_NOT_STICKY`) — and
  * holds no wake lock. With the screen off or locked — windows above other
- * apps stay behind the lock screen — no frame is drawn.
+ * apps stay behind the lock screen — no frame is drawn. While the scene is
+ * edited in the app, they step aside (`AnimaApp.floatingAside`).
  *
  * Its type is `specialUse` (docs/android/floating.md): showing the user's
  * characters above other apps fits none of the other types.
@@ -103,6 +104,7 @@ class FloatingService : Service() {
         characters.setPaused(paused)
         scope.launch { anima.settings.floatingTouches.collect(characters::setInteractive) }
         scope.launch { anima.framesPerSecond.collect(characters.runner::setFrameRate) }
+        scope.launch { anima.floatingAside.collect(characters::setAside) }
         watchPermission()
         watchScreen(characters)
         _state.value = if (paused) FloatingState.PAUSED else FloatingState.RUNNING

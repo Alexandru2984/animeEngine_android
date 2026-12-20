@@ -79,6 +79,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(asset: LibraryAsset) = run { assets = client.deleteAsset(asset.path) }
 
+    /** The system's file picker is open, or answered: the app is still in use behind it. */
+    fun setPicking(open: Boolean) = anima.setPicking(open)
+
     /** Copy the picture or animation [uri] into the library. */
     fun import(uri: Uri) = run {
         val incoming = transfers.receive(uri, "picture.png", Transfers.MAX_ASSET_BYTES)
@@ -128,6 +131,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -
     var deleting by remember { mutableStateOf<LibraryAsset?>(null) }
     val focus = LocalFocusManager.current
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        viewModel.setPicking(false)
         if (uri != null) viewModel.import(uri)
     }
 
@@ -135,7 +139,13 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBack: () -> Unit, onAdded: () -
         topBar = { BackTopBar(stringResource(R.string.library_title), onBack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { if (!viewModel.busy) importer.launch(IMPORT_TYPES) },
+                onClick = {
+                    if (!viewModel.busy) {
+                        // From the editor, the floating characters stay aside meanwhile.
+                        viewModel.setPicking(true)
+                        importer.launch(IMPORT_TYPES)
+                    }
+                },
                 icon = { AppIcon(R.drawable.ic_add, null) },
                 text = { Text(stringResource(R.string.library_import)) },
             )

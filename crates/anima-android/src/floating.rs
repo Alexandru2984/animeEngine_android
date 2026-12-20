@@ -271,9 +271,16 @@ impl Floating {
     }
 
     /// The window of `slot` is going: its surface is let go now.
+    ///
+    /// One taken away while its character still floats — every window,
+    /// while the scene is edited in the app — is shown again: the app is
+    /// told where each goes at its next ask, though nothing moved.
     pub fn detach(&mut self, slot: usize) {
         if let Some(window) = self.windows.get_mut(slot) {
             *window = None;
+        }
+        if self.slots.get(slot).is_some_and(Option::is_some) {
+            self.changed = true;
         }
     }
 
@@ -398,5 +405,15 @@ mod tests {
         assert_eq!(floating.windows(), None);
         assert!(floating.character(0).is_some());
         assert_eq!(floating.character(MAX_FLOATING), None);
+        // The app took a window away, its character still floating: where
+        // every window goes is told again, for it to be shown again.
+        floating.detach(0);
+        assert_eq!(floating.windows(), Some(rects));
+        // A slot with no character: nothing to show again.
+        let empty = (0..=MAX_FLOATING)
+            .find(|&slot| floating.character(slot).is_none())
+            .unwrap();
+        floating.detach(empty);
+        assert_eq!(floating.windows(), None);
     }
 }

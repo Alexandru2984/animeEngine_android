@@ -126,13 +126,19 @@ enum Request {
     /// What the user should be told about how the config loaded, as the
     /// desktop's banners say it.
     Notices,
+    /// A viewer coming back into sight: take up the app's last save now,
+    /// so its first frame shows it.
+    FollowSaves,
 }
 
 impl Request {
     /// Whether a viewer — a wallpaper, which only shows the scene — may
     /// be asked this.
     fn for_viewers(&self) -> bool {
-        matches!(self, Self::State | Self::Settings | Self::Backdrop { .. })
+        matches!(
+            self,
+            Self::State | Self::Settings | Self::Backdrop { .. } | Self::FollowSaves
+        )
     }
 }
 
@@ -337,6 +343,7 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             json!({})
         }
         Request::Notices => json!({ "notices": notices(engine) }),
+        Request::FollowSaves => json!({ "took_up": engine.follow_saves_now() }),
     };
     Ok(answer.to_string())
 }

@@ -74,6 +74,11 @@ Each line is something to do and what should happen. Note anything else.
 - [ ] Over another app the characters are see-through around their
       edges, never in boxes. On a phone without Vulkan they are refused
       with a message, by design.
+- [ ] While they float, open **Edit scene**: they go away. Add a
+      character from **Library**, importing a picture through **Import**:
+      none of them comes back meanwhile. Leave the editor: they come back
+      about a second later, the new character among them. Press Home with
+      the editor open: they come back over the launcher.
 - [ ] Pause and Stop from the notification. Starting again works.
 
 **Settings and data**

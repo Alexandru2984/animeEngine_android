@@ -54,7 +54,8 @@ so a second variant does not build the library again.
   every screen and back, the diagnostics and their Copy button, saving a
   scene, moving a character and undoing it, recreation and rotation, the
   wallpaper's backdrop and service, and the floating characters with and
-  without the overlay permission.
+  without the overlay permission, and stepping aside from the editor (their
+  windows counted in `dumpsys window windows`).
 - **`EngineTest`** asks the app's engine directly, below the system's file
   picker (which a test cannot drive):
   - importing, using and deleting a picture;
@@ -100,6 +101,11 @@ Run on two emulators (x86_64, SwiftShader):
 - The suite of 16, with the diagnostics test, on 13 December 2026:
   `OK (16 tests)` on API 35 (host GPU) and on API 26. On GitHub's
   emulators, the suite of 15 passed on both.
+- The suite of 17, with stepping aside from the editor, on 20 December
+  2026, both with the overlay permission: on API 35 (host GPU), 15 passed
+  and 2 were skipped (the permission absent, or OpenGL ES); on API 26, 14
+  passed and 3 were skipped (the permission absent, or Vulkan: the new
+  test needs floating characters, which OpenGL ES refuses).
 
 The API 26 run is what found that the renderer could not start on OpenGL
 ES, and that floating windows there would be opaque

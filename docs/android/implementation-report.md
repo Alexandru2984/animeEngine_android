@@ -25,7 +25,7 @@ Play, and getting there takes steps only the owner can take
 | Android | minSdk 26, targetSdk 37; `arm64-v8a` and `x86_64`; 16 KB pages |
 | Size | Release APK 24.5 MB, both ABIs |
 | Strings | English and Romanian, every user-facing string |
-| Tests | 35 native, 13 Kotlin unit, 16 instrumented; the desktop's own suite |
+| Tests | 36 native, 13 Kotlin unit, 17 instrumented; the desktop's own suite |
 
 ## What was built
 
@@ -127,6 +127,17 @@ turned up four faults:
    last drawn on, and the last engine failures of the app, the wallpaper
    and the floating characters (kept in memory only), with a Copy button
    ([device-testing.md](device-testing.md#what-to-send-back)).
+8. **Floating characters walking over the editor.** Reported by the
+   owner: while the scene was edited, the floating characters kept
+   walking over the app, and a picture imported and added to the scene
+   popped up among them at once. They now step aside while the scene is
+   edited, through the library and the file picker opened from it. They
+   come back when the editor closes, showing its last save from their
+   first frame ([floating.md](floating.md#permissions-and-the-service)).
+   Bringing them back found a second fault: windows taken away while
+   their characters still floated were never made again, because the
+   engine told where windows go only when a character moved. The
+   instrumented test now counts their windows in and out of the editor.
 
 ## Known limitations
 

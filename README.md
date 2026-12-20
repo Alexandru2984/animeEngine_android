@@ -35,7 +35,8 @@ native Android interface (Kotlin, Jetpack Compose, Material 3).
   it.
 - **Floating characters.** Up to 8 characters walk over your other apps.
   You can stop them at any time, and a notification can pause or stop
-  them.
+  them. While you edit the scene they step aside, and come back with your
+  changes.
 - **English and Romanian.** Every control is labelled for TalkBack.
 
 ## Requirements
