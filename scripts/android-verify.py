@@ -6,8 +6,9 @@
         of the desktop's own (windowing, tray, D-Bus, X11, Wayland, audio,
         the OpenH264 decoder).
 
-    scripts/android-verify.py apk APP.apk [--release] [--summary OUT.json]
-        Exactly the two ABIs; every native library 16 KB aligned in its ELF
+    scripts/android-verify.py apk APP.apk [--release] [--abis A,B] [--summary OUT.json]
+        Exactly the two ABIs (or those of --abis: the website's APK holds
+        arm64-v8a alone); every native library 16 KB aligned in its ELF
         segments and stored uncompressed at a 16 KB offset in the APK; the
         engine's library linked against Android's system libraries only;
         the merged manifest's package, SDK levels, permissions (an allow
@@ -148,8 +149,9 @@ def elf_facts(data: bytes) -> tuple[int, list[int], list[str]]:
     return machine, [align for *_, align in loads], needed
 
 
-def check_libraries(archive: zipfile.ZipFile, prefix: str, where: str) -> list[str]:
-    """Check every lib/<abi>/*.so under `prefix`; the ABIs found."""
+def check_libraries(archive: zipfile.ZipFile, prefix: str, where: str,
+                    wanted: set[str] = set(ABIS)) -> list[str]:
+    """Check every lib/<abi>/*.so under `prefix`, for exactly the ABIs `wanted`; the ABIs found."""
     before = len(failures)
     libs: dict[str, set[str]] = {}
     for info in archive.infolist():
@@ -171,8 +173,8 @@ def check_libraries(archive: zipfile.ZipFile, prefix: str, where: str) -> list[s
             fail(f"{name}: LOAD segments aligned {[hex(a) for a in aligns]}, under 16 KB")
         if lib == "libanima_android.so" and not set(needed) <= SYSTEM_LIBS:
             fail(f"{name}: links {sorted(set(needed) - SYSTEM_LIBS)}, not part of Android")
-    if set(libs) != set(ABIS):
-        fail(f"{where}: ABIs {sorted(libs)}, expected {sorted(ABIS)}")
+    if set(libs) != wanted:
+        fail(f"{where}: ABIs {sorted(libs)}, expected {sorted(wanted)}")
     for abi, found in sorted(libs.items()):
         if found != NATIVE_LIBS:
             fail(f"{where}: {abi} holds {sorted(found)}, expected {sorted(NATIVE_LIBS)}")
@@ -237,14 +239,14 @@ def components(tree: str) -> list[dict]:
 
 
 def check_apk(path: Path, release: bool, aapt2: str, version_name: str | None,
-              version_code: int | None, summary: Path | None) -> None:
+              version_code: int | None, summary: Path | None, abis: set[str]) -> None:
     where = path.name
     with zipfile.ZipFile(path) as archive:
         strays = [i.filename for i in archive.infolist()
                   if not i.filename.endswith("/") and not APK_ENTRIES.match(i.filename)]
         if strays:
             fail(f"{where}: files a build should not package: {strays[:10]}")
-        abis = check_libraries(archive, "", where)
+        found = check_libraries(archive, "", where, abis)
         before = len(failures)
         for info in archive.infolist():
             if info.filename.endswith(".so"):
@@ -300,7 +302,7 @@ def check_apk(path: Path, release: bool, aapt2: str, version_name: str | None,
             "versionCode": int(facts.get("versionCode", "0")),
             "minSdk": int(min_sdk.group(1)) if min_sdk else None,
             "targetSdk": int(target_sdk.group(1)) if target_sdk else None,
-            "abis": abis,
+            "abis": found,
             "debuggable": debuggable,
             "permissions": sorted(permissions),
             "exported": exported,
@@ -325,6 +327,8 @@ def main() -> None:
     apk.add_argument("--version-name")
     apk.add_argument("--version-code", type=int)
     apk.add_argument("--summary", type=Path)
+    apk.add_argument("--abis", default=",".join(ABIS),
+                     help="the ABIs the APK must hold, of " + ", ".join(ABIS))
     aab = sub.add_parser("aab")
     aab.add_argument("path", type=Path)
     args = parser.parse_args()
@@ -332,8 +336,11 @@ def main() -> None:
     if args.what == "deps":
         check_deps()
     elif args.what == "apk":
+        abis = set(args.abis.split(","))
+        if not abis <= set(ABIS):
+            parser.error(f"--abis: {sorted(abis - set(ABIS))} not of {sorted(ABIS)}")
         check_apk(args.path, args.release, find_aapt2(args.aapt2), args.version_name,
-                  args.version_code, args.summary)
+                  args.version_code, args.summary, abis)
     else:
         check_aab(args.path)
     if failures:

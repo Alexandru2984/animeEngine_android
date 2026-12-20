@@ -79,23 +79,43 @@ cd animaengine-android-<version> && sha256sum -c SHA256SUMS
 ## 3. Signing
 
 Nothing in this repository or its workflows holds a key, and nothing
-generates one. The keys are yours.
+generates one. The key is yours.
 
-### The upload key (Google Play)
+### Your key, for the website and for Google Play
 
-Google Play signs the app for users with its own key (Play App Signing).
-You sign what you upload with an **upload key**, made once:
+Made once (the owner made it on 20 December 2026):
 
 ```sh
 keytool -genkeypair -v -keystore ~/keys/animaengine-upload.jks \
   -alias upload -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Keep the keystore and its passwords out of every repository and out of
-CI, and back them up. If the upload key is lost, Google Play can reset
-it, after you ask; the app's own signing key stays with Google.
+- Keep the keystore and its password out of every repository and out of
+  CI. Back both up in two places, one of them offline. Without the key,
+  nobody who installed the app from the website can be given an update.
+- The certificate's name, organisation and place, as typed into
+  `keytool`, are in every APK signed with it. Anyone can read them
+  (`apksigner verify --print-certs`).
 
-Then sign a copy of the bundle:
+The same key signs the website's APK and, given to Google Play as the
+app's signing key, what Google Play installs. Android installs an update
+only over the same signature: with one key, an APK from the website and
+one from Google Play replace each other, and the scenes stay.
+
+**Giving the key to Google Play.** At the first upload, Play Console's
+app signing page offers to let Google make the app's signing key, or to
+use your own. Choose to export and upload a key from a Java keystore. It
+shows a command for Google's PEPK tool, with an encryption key of its own,
+which encrypts the key for the upload. Uploads can then be signed with
+the same key: Google allows it, though it recommends a separate upload
+key ([Use Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)).
+
+If Google makes the key instead, the website's APK and Google Play's
+cannot replace each other. Moving to Google Play then means a backup
+(Settings → Back up), uninstalling, and a restore; the download page says
+so ([site-download.md](site-download.md)).
+
+### The bundle, for Google Play
 
 ```sh
 cp animaengine-<version>-unsigned.aab animaengine-<version>.aab
@@ -104,9 +124,32 @@ jarsigner -keystore ~/keys/animaengine-upload.jks \
 jarsigner -verify -certs animaengine-<version>.aab
 ```
 
-### An APK to install directly
+### The APK for the website
 
-Sign it with `apksigner` from the SDK's build tools:
+```sh
+scripts/android-site-apk.sh [KEYSTORE] [ALIAS]   # ~/keys/animaengine-upload.jks, upload
+```
+
+- It builds the release for `arm64-v8a` alone: 12.4 MB, against 24.7 MB
+  with both ABIs. A file on the website (Cloudflare Pages) may be at most
+  25 MB. Phones are `arm64-v8a`; `x86_64` is for emulators and some
+  Chromebooks.
+- It checks the APK as a release is checked (`android-verify.py apk
+  --release --abis arm64-v8a`, and its version name), signs it
+  (`apksigner` asks for the password), checks it again, and refuses it
+  over 25 MB.
+- It writes `build/site/animaengine-<version>-arm64-v8a.apk` and its
+  `.sha256`, and prints the APK's SHA-256 and the certificate's, for the
+  download page ([site-download.md](site-download.md)).
+
+Build it from the tagged commit, so that the website's APK is the
+release's version. The Gradle build's release APK is then left with
+`arm64-v8a` alone.
+
+### An APK with both ABIs
+
+The release build's APK, signed with `apksigner` from the SDK's build
+tools:
 
 ```sh
 apksigner sign --ks ~/keys/animaengine-upload.jks --ks-key-alias upload \
@@ -115,11 +158,6 @@ apksigner verify --verbose --print-certs animaengine-<version>.apk
 ```
 
 The APK is already aligned for 16 KB pages, and signing keeps that.
-
-Android installs an update only over the same signature. So an APK
-installed this way, signed with your key, cannot be updated from Google
-Play, which signs with Google's key, nor the other way round. Uninstalling
-loses the app's scenes: back them up first (Settings → Backup).
 
 ## 4. Google Play
 
@@ -165,6 +203,7 @@ Still to do, by the owner:
 - Export, import, back up and restore through the system's file picker
   on the phone. On the emulator all four work; the instrumented tests
   reach the engine below the picker.
-- Make the upload key, publish the privacy policy
-  ([privacy-policy.md](privacy-policy.md)), and fill in the Play
-  Console's forms with [play-console.md](play-console.md)'s answers.
+- Give your key to Google Play at the first upload (section 3), publish
+  the privacy policy ([privacy-policy.md](privacy-policy.md)), and fill
+  in the Play Console's forms with [play-console.md](play-console.md)'s
+  answers.

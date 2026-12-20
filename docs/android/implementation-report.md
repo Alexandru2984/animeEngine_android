@@ -182,9 +182,15 @@ For the owner, in order:
 2. ~~Decide whether the first Play release includes the floating
    characters.~~ Decided on 20 December 2026: it does. If the review of
    the `specialUse` declaration takes longer, the release waits.
-3. Make an upload key, publish the privacy policy
-   ([privacy-policy.md](privacy-policy.md)), and fill in the Play Console
-   listing and its forms ([play-console.md](play-console.md)).
-4. Tag a first pre-release (`android-v0.1.0-alpha.1`), sign its bundle, and
-   start the closed test: 12 testers for 14 days, for a new personal
+3. ~~Make your key.~~ Made on 20 December 2026. Publish the privacy
+   policy ([privacy-policy.md](privacy-policy.md)), and fill in the Play
+   Console listing and its forms ([play-console.md](play-console.md)).
+4. Tag a first pre-release (`android-v0.1.0-alpha.1`, the build file's
+   version now). Sign its bundle, give Google Play your key at the first
+   upload ([release.md](release.md#your-key-for-the-website-and-for-google-play)),
+   and start the closed test: 12 testers for 14 days, for a new personal
    account.
+5. If you like, offer the same version on the website: an APK for phones
+   only, signed with your key, and a link to join the closed test
+   ([site-download.md](site-download.md)). Downloads from the website do
+   not count towards the closed test's testers.

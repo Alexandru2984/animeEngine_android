@@ -9,6 +9,7 @@ Android show.
 
 | Build | Where from | For |
 | --- | --- | --- |
+| **Release, signed with your own key** | `scripts/android-site-apk.sh` ([release.md](release.md#the-apk-for-the-website)) | The website's APK. Later versions, from the website or from Google Play once it has your key, install over it. |
 | **Release, signed with the debug key** | Built locally, below | The real test. The same code as on Google Play: shrunk by R8, not debuggable, so the screens run as fast as they will for users. |
 | Debug | Android CI's `animaengine-debug` artifact, kept 14 days | A quick look. Its screens are slower than the release build's; the native engine is the same. |
 
@@ -28,7 +29,7 @@ signed with it.
 
 Android updates an app only with an APK signed by the same key. Each CI
 run makes its own debug key, so before switching between a CI build and a
-local one, uninstall the app. Back up first (Settings → Backup):
+local one, uninstall the app. Back up first (Settings → Back up):
 uninstalling deletes the scenes.
 
 ## Installing

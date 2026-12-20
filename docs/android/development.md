@@ -127,12 +127,13 @@ adb emu kill
 | Command | What it checks |
 | --- | --- |
 | `deps` | The native library's crates, on both Android targets, include none of the desktop's (windowing, egui, tray, D-Bus, X11, Wayland, audio, OpenH264). |
-| `apk APP.apk [--release]` | See below. |
+| `apk APP.apk [--release] [--abis A,B]` | See below. |
 | `aab APP.aab` | The bundle's ABIs and its libraries' alignment. |
 
 The `apk` command checks:
 
-- **ABIs:** exactly `arm64-v8a` and `x86_64`.
+- **ABIs:** exactly `arm64-v8a` and `x86_64`, or those `--abis` names:
+  the website's APK holds `arm64-v8a` alone.
 - **16 KB pages:** every native library has 16 KB `LOAD` segments, and is
   stored uncompressed at a 16 KB offset.
 - **Linking:** the engine's library links only Android's own libraries.

@@ -145,6 +145,8 @@ Tests, the emulator, the workflows and how a release is built:
 - [Google Play Console](docs/android/play-console.md): the listing, the
   forms' answers and the closed test; the
   [privacy policy](docs/android/privacy-policy.md).
+- [The download page](docs/android/site-download.md): the website's text
+  for the preview APK, in English and Romanian.
 - [Implementation report](docs/android/implementation-report.md).
 
 This repository started from the desktop project's history. The desktop's
