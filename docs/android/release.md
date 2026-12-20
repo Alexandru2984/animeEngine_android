@@ -87,7 +87,7 @@ Made once (the owner made it on 20 December 2026):
 
 ```sh
 keytool -genkeypair -v -keystore ~/keys/animaengine-upload.jks \
-  -alias upload -keyalg RSA -keysize 4096 -validity 10000
+  -alias animaengine -keyalg RSA -keysize 4096 -validity 10000
 ```
 
 - Keep the keystore and its password out of every repository and out of
@@ -120,31 +120,31 @@ so ([site-download.md](site-download.md)).
 ```sh
 cp animaengine-<version>-unsigned.aab animaengine-<version>.aab
 jarsigner -keystore ~/keys/animaengine-upload.jks \
-  -sigalg SHA256withRSA -digestalg SHA-256 animaengine-<version>.aab upload
+  -sigalg SHA256withRSA -digestalg SHA-256 animaengine-<version>.aab animaengine
 jarsigner -verify -certs animaengine-<version>.aab
 ```
 
 ### The APK for the website
 
 ```sh
-scripts/android-site-apk.sh [KEYSTORE] [ALIAS]   # ~/keys/animaengine-upload.jks, upload
+scripts/android-site-apk.sh [KEYSTORE] [ALIAS]   # ~/keys/animaengine-upload.jks, animaengine
 ```
 
 - It builds the release for `arm64-v8a` alone: 12.4 MB, against 24.7 MB
-  with both ABIs. A file on the website (Cloudflare Pages) may be at most
-  25 MB. Phones are `arm64-v8a`; `x86_64` is for emulators and some
-  Chromebooks.
+  with both ABIs. Phones are `arm64-v8a`; `x86_64` is for emulators and
+  some Chromebooks.
 - It checks the APK as a release is checked (`android-verify.py apk
   --release --abis arm64-v8a`, and its version name), signs it
-  (`apksigner` asks for the password), checks it again, and refuses it
-  over 25 MB.
+  (`apksigner` asks for the password) and checks it again.
 - It writes `build/site/animaengine-<version>-arm64-v8a.apk` and its
   `.sha256`, and prints the APK's SHA-256 and the certificate's, for the
   download page ([site-download.md](site-download.md)).
 
 Build it from the tagged commit, so that the website's APK is the
-release's version. The Gradle build's release APK is then left with
-`arm64-v8a` alone.
+release's version, and attach the APK and its `.sha256` to the GitHub
+pre-release: the website links to them there, and its own README says
+how it takes up a new version. The Gradle build's release APK is then
+left with `arm64-v8a` alone.
 
 ### An APK with both ABIs
 
@@ -152,7 +152,7 @@ The release build's APK, signed with `apksigner` from the SDK's build
 tools:
 
 ```sh
-apksigner sign --ks ~/keys/animaengine-upload.jks --ks-key-alias upload \
+apksigner sign --ks ~/keys/animaengine-upload.jks --ks-key-alias animaengine \
   --out animaengine-<version>.apk animaengine-<version>-unsigned.apk
 apksigner verify --verbose --print-certs animaengine-<version>.apk
 ```
@@ -203,7 +203,7 @@ Still to do, by the owner:
 - Export, import, back up and restore through the system's file picker
   on the phone. On the emulator all four work; the instrumented tests
   reach the engine below the picker.
-- Give your key to Google Play at the first upload (section 3), publish
-  the privacy policy ([privacy-policy.md](privacy-policy.md)), and fill
+- Give your key to Google Play at the first upload (section 3), and fill
   in the Play Console's forms with [play-console.md](play-console.md)'s
-  answers.
+  answers. The privacy policy is on the website since 20 December 2026:
+  <https://animaengine.eu/privacy/#android>.

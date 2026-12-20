@@ -67,7 +67,8 @@ Despre permisiuni:
 Romanian. The repository is public, so the file's page on GitHub can be
 the URL:
 `https://github.com/Alexandru2984/animeEngine_android/blob/main/docs/android/privacy-policy.md`.
-A page of your own is better if you have one: the address then stays
+A page of your own is better: the website has it since 20 December 2026,
+at `https://animaengine.eu/privacy/#android`, and that address stays
 yours if the repository moves.
 
 **Ads.** No.

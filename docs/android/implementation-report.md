@@ -177,20 +177,21 @@ turned up four faults:
 
 For the owner, in order:
 
-1. Test on your own phone, with the release build signed with the debug
-   key: [device-testing.md](device-testing.md).
+1. Test on your own phone, with the website's APK:
+   [device-testing.md](device-testing.md).
 2. ~~Decide whether the first Play release includes the floating
    characters.~~ Decided on 20 December 2026: it does. If the review of
    the `specialUse` declaration takes longer, the release waits.
-3. ~~Make your key.~~ Made on 20 December 2026. Publish the privacy
-   policy ([privacy-policy.md](privacy-policy.md)), and fill in the Play
+3. ~~Make your key.~~ Made on 20 December 2026. ~~Publish the privacy
+   policy.~~ On the website since 20 December 2026. Fill in the Play
    Console listing and its forms ([play-console.md](play-console.md)).
-4. Tag a first pre-release (`android-v0.1.0-alpha.1`, the build file's
-   version now). Sign its bundle, give Google Play your key at the first
-   upload ([release.md](release.md#your-key-for-the-website-and-for-google-play)),
+4. ~~Tag a first pre-release.~~ `android-v0.1.0-alpha.1`, on GitHub since
+   20 December 2026, with the website's APK. Sign its bundle, give Google
+   Play your key at the first upload
+   ([release.md](release.md#your-key-for-the-website-and-for-google-play)),
    and start the closed test: 12 testers for 14 days, for a new personal
    account.
-5. If you like, offer the same version on the website: an APK for phones
-   only, signed with your key, and a link to join the closed test
-   ([site-download.md](site-download.md)). Downloads from the website do
-   not count towards the closed test's testers.
+5. ~~Offer the same version on the website.~~ Offered since 20 December
+   2026 ([site-download.md](site-download.md)). Add the link to join the
+   closed test once it exists. Downloads from the website do not count
+   towards the closed test's testers.

@@ -5,7 +5,7 @@
 #
 #   scripts/android-site-apk.sh [KEYSTORE] [ALIAS]
 #
-# KEYSTORE defaults to ~/keys/animaengine-upload.jks and ALIAS to upload
+# KEYSTORE defaults to ~/keys/animaengine-upload.jks and ALIAS to animaengine
 # (docs/android/release.md). apksigner asks for the keystore's password;
 # nothing here stores it. Writes build/site/animaengine-VERSION-arm64-v8a.apk
 # and its .sha256, and prints the signing certificate's SHA-256, for the
@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 keystore=${1:-$HOME/keys/animaengine-upload.jks}
-alias=${2:-upload}
+alias=${2:-animaengine}
 if [ ! -f "$keystore" ]; then
   echo "No keystore at $keystore" >&2
   exit 1
@@ -46,12 +46,7 @@ rm -f "$apk" "$apk.sha256"
 "$apksigner" verify --min-sdk-version 26 "$apk"
 python3 scripts/android-verify.py apk "$apk" --release --abis arm64-v8a --version-name "$version"
 
-# A file of the site may be at most 25 MB (Cloudflare Pages).
 size=$(stat -c %s "$apk")
-if [ "$size" -ge 25000000 ]; then
-  echo "$name is $size bytes: over the site's 25 MB a file" >&2
-  exit 1
-fi
 (cd build/site && sha256sum "$name" > "$name.sha256")
 
 echo
