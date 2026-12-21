@@ -20,14 +20,36 @@
 //! also says its layer — its place in the scene's drawing order among the
 //! floating, 0 the farthest back — for the app to stack them as the scene
 //! does.
+//!
+//! The hearts, dust and speech bubbles have a window of their own, slot
+//! [`MARKS`]: the whole display, above the characters, shown only while
+//! there are some. It takes no touch, and the app makes it as see-through
+//! as Android needs to let touches through to the apps below: a bubble may
+//! sit anywhere around its character, and a character's window that grew
+//! to hold one would take the touches there.
+
+use std::time::{Duration, Instant};
 
 use anima_engine::input::arrange::Rect;
 use anima_engine::renderer::wgpu_renderer::{EditMarks, GpuShared, SurfaceState};
 use anima_engine::scene::Scene;
 
+use crate::overlay::{Marks, Overlay};
+
 /// The most characters floating at once: each is a window, and windows
 /// over other apps should be few.
 pub const MAX_FLOATING: usize = 8;
+
+/// The slot of the window the hearts and speech bubbles are painted in,
+/// after the characters' own.
+pub const MARKS: usize = MAX_FLOATING;
+
+/// How long that window stays after the last mark in it, so the next
+/// heart, coming soon, does not make it again.
+const MARKS_LINGER: Duration = Duration::from_millis(1500);
+
+/// `last_frame` of the marks' window once it was cleared.
+const CLEARED: u64 = 0;
 
 /// Room around a character in its window, in dp.
 const MARGIN: f32 = 16.0;
@@ -58,6 +80,8 @@ struct Slot {
 struct Window {
     surface: SurfaceState,
     last_frame: Option<u64>,
+    /// What paints the marks, in their window.
+    overlay: Option<Overlay>,
 }
 
 pub struct Floating {
@@ -65,9 +89,15 @@ pub struct Floating {
     /// The device every window draws with, made with the first window.
     shared: Option<GpuShared>,
     slots: [Option<Slot>; MAX_FLOATING],
-    windows: [Option<Window>; MAX_FLOATING],
+    /// The characters' windows, then the marks'.
+    windows: [Option<Window>; MAX_FLOATING + 1],
     /// A window to show, move or take away since the app last asked.
     changed: bool,
+    /// The marks to paint, where their window goes (none: zero wide),
+    /// and until when it stays without any.
+    marks: Marks,
+    marks_rect: PxRect,
+    marks_until: Option<Instant>,
 }
 
 impl Floating {
@@ -78,13 +108,18 @@ impl Floating {
             slots: std::array::from_fn(|_| None),
             windows: std::array::from_fn(|_| None),
             changed: true,
+            marks: Marks::default(),
+            marks_rect: PxRect::default(),
+            marks_until: None,
         }
     }
 
     /// Which characters float and where their windows go, after a tick:
     /// the topmost shown, at most [`MAX_FLOATING`]. A slot keeps its
-    /// character while it floats; one that stops floating frees it.
-    pub fn plan(&mut self, scene: &Scene) {
+    /// character while it floats; one that stops floating frees it. And
+    /// the marks, on the display — `stage`, in dp.
+    pub fn plan(&mut self, scene: &Scene, stage: (f32, f32)) {
+        self.plan_marks(scene, stage);
         let mut wanted: Vec<(String, Rect)> = scene
             .drawn_entities()
             .iter()
@@ -139,18 +174,50 @@ impl Floating {
         }
     }
 
+    /// The marks of `scene` on a display of `stage` dp, and whether their
+    /// window is wanted: while there are any, and a little after.
+    fn plan_marks(&mut self, scene: &Scene, stage: (f32, f32)) {
+        let now = Instant::now();
+        self.marks = Marks::of(scene, (0.0, 0.0), stage, now);
+        if !self.marks.is_empty() {
+            self.marks_until = Some(now + MARKS_LINGER);
+        }
+        let px = |v: f32| {
+            if v.is_finite() {
+                (v * self.density).round().clamp(0.0, 65_536.0) as u32
+            } else {
+                0
+            }
+        };
+        let rect = match self.marks_until {
+            Some(until) if now < until => PxRect {
+                x: 0,
+                y: 0,
+                w: px(stage.0),
+                h: px(stage.1),
+            },
+            _ => PxRect::default(),
+        };
+        if rect != self.marks_rect {
+            self.marks_rect = rect;
+            self.changed = true;
+        }
+    }
+
     /// Where each slot's window goes, if that changed since last asked:
     /// `[x, y, width, height, layer]` a slot, in pixels, a width of 0 for
-    /// no window.
+    /// no window — the characters' slots, then [`MARKS`], above them all.
     pub fn windows(&mut self) -> Option<Vec<i32>> {
         if !std::mem::take(&mut self.changed) {
             return None;
         }
-        let mut out = Vec::with_capacity(MAX_FLOATING * 5);
+        let mut out = Vec::with_capacity((MAX_FLOATING + 1) * 5);
         for slot in &self.slots {
             let (r, layer) = slot.as_ref().map(|s| (s.rect, s.layer)).unwrap_or_default();
             out.extend([r.x, r.y, r.w as i32, r.h as i32, layer as i32]);
         }
+        let r = self.marks_rect;
+        out.extend([r.x, r.y, r.w as i32, r.h as i32, MARKS as i32]);
         Some(out)
     }
 
@@ -204,6 +271,48 @@ impl Floating {
                 Err(e) => return Err(format!("a floating window could not be drawn: {e}")),
             }
         }
+        // The marks, over a clear window; once cleared, nothing more.
+        let Some(window) = self.windows[MARKS].as_mut() else {
+            return Ok(());
+        };
+        let marks = &self.marks;
+        if marks.is_empty() && window.last_frame == Some(CLEARED) {
+            return Ok(());
+        }
+        let none: [&anima_engine::entity::Entity; 0] = [];
+        match window.surface.render(
+            shared,
+            &none,
+            &scene.groups,
+            false,
+            EditMarks::default(),
+            (0.0, 0.0),
+        ) {
+            Ok(frame) => {
+                if !marks.is_empty() {
+                    let overlay = window
+                        .overlay
+                        .get_or_insert_with(|| Overlay::new(&shared.device, shared.surface_format));
+                    let [w, h] = window.surface.pixel_size();
+                    overlay.paint(
+                        (&shared.device, &shared.queue),
+                        &frame.create_view(),
+                        (w, h),
+                        density,
+                        marks,
+                    );
+                }
+                window.surface.present(shared, frame);
+                window.last_frame = marks.is_empty().then_some(CLEARED);
+            }
+            Err(wgpu::SurfaceError::Timeout) => {}
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                let (w, h) = (window.surface.window_width, window.surface.window_height);
+                window.surface.resize(shared, w, h);
+                window.last_frame = None;
+            }
+            Err(e) => return Err(format!("the floating marks could not be drawn: {e}")),
+        }
         Ok(())
     }
 
@@ -218,7 +327,7 @@ impl Floating {
         height: u32,
         scene: &mut Scene,
     ) -> Result<(), String> {
-        if slot >= MAX_FLOATING {
+        if slot > MARKS {
             return Err(format!("no floating window {slot}"));
         }
         self.windows[slot] = None;
@@ -255,6 +364,7 @@ impl Floating {
         self.windows[slot] = Some(Window {
             surface,
             last_frame: None,
+            overlay: None,
         });
         Ok(())
     }
@@ -279,7 +389,11 @@ impl Floating {
         if let Some(window) = self.windows.get_mut(slot) {
             *window = None;
         }
-        if self.slots.get(slot).is_some_and(Option::is_some) {
+        let wanted = match slot {
+            MARKS => self.marks_rect.w > 0,
+            _ => self.slots.get(slot).is_some_and(Option::is_some),
+        };
+        if wanted {
             self.changed = true;
         }
     }
@@ -388,7 +502,7 @@ mod tests {
         crate::test_dirs();
         let engine = crate::engine::Engine::load();
         let mut floating = Floating::new(2.0);
-        floating.plan(&engine.scene);
+        floating.plan(&engine.scene, (2000.0, 2000.0));
         let rects = floating.windows().expect("the first plan is news");
         let shown: Vec<&[i32]> = rects.chunks(5).filter(|r| r[2] > 0).collect();
         assert_eq!(
@@ -401,7 +515,7 @@ mod tests {
         layers.sort();
         assert_eq!(layers, (0..shown.len() as i32).collect::<Vec<_>>());
         // Nothing moved: nothing to tell.
-        floating.plan(&engine.scene);
+        floating.plan(&engine.scene, (2000.0, 2000.0));
         assert_eq!(floating.windows(), None);
         assert!(floating.character(0).is_some());
         assert_eq!(floating.character(MAX_FLOATING), None);
@@ -415,5 +529,29 @@ mod tests {
             .unwrap();
         floating.detach(empty);
         assert_eq!(floating.windows(), None);
+    }
+
+    #[test]
+    fn hearts_and_bubbles_have_a_window_over_the_whole_display() {
+        let mut config = anima_engine::config::AppConfig::default();
+        config.characters.truncate(1);
+        config.characters[0].talk.phrases = vec!["Hi".into()];
+        let mut scene = Scene::from_config(&config);
+        scene.set_little_effects(true);
+        let mut floating = Floating::new(2.0);
+        floating.plan(&scene, (400.0, 800.0));
+        let rects = floating.windows().unwrap();
+        let marks = &rects[MARKS * 5..];
+        assert_eq!(marks[2], 0, "no marks, no window");
+
+        let bounds = anima_engine::monitor::DesktopBounds::from_size(400.0, 800.0);
+        anima_engine::tap::poke(&mut scene, 0, 0.0, bounds);
+        floating.plan(&scene, (400.0, 800.0));
+        let rects = floating.windows().expect("the marks' window is news");
+        assert_eq!(&rects[MARKS * 5..], &[0, 0, 800, 1600, MARKS as i32]);
+        assert!(!floating.marks.effects.is_empty() && floating.marks.bubbles.len() == 1);
+        // Taken away by the app while wanted: shown again.
+        floating.detach(MARKS);
+        assert!(floating.windows().is_some());
     }
 }

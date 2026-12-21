@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.WindowManager
 import eu.animaengine.android.engine.EngineException
 import eu.animaengine.android.engine.EngineRunner
@@ -33,6 +34,10 @@ import eu.animaengine.android.engine.NativeEngine
  * pick it up; others let every touch through to the app below — which
  * Android 12 and later allow only through windows a little see-through
  * (`InputManager.getMaximumObscuringOpacityForTouch`), so then they are.
+ *
+ * The hearts and speech bubbles have a window of their own over the whole
+ * display, [NativeEngine.MARKS_SLOT], shown while there are some: it
+ * always lets touches through, so it is always that see-through.
  */
 class FloatingCharacters(context: Context, interactive: Boolean) {
     private val windowContext: Context = overlayContext(context)
@@ -42,8 +47,8 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
     val runner = EngineRunner(context, "floating", editable = false, floatingDensity = density)
 
     // Owned by the engine thread: each slot's window, and those shown, bottom first.
-    private val windows = arrayOfNulls<CharacterWindow>(NativeEngine.MAX_FLOATING)
-    private val stack = ArrayList<CharacterWindow>(NativeEngine.MAX_FLOATING)
+    private val windows = arrayOfNulls<CharacterWindow>(NativeEngine.MAX_FLOATING + 1)
+    private val stack = ArrayList<CharacterWindow>(NativeEngine.MAX_FLOATING + 1)
     private var interactive = interactive
 
     // Set on the main thread: whether the screen is on and unlocked, and
@@ -165,7 +170,11 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
         return SizeF(width / density, height / density)
     }
 
-    /** One character's window: a surface for the engine, touches for the character. */
+    /**
+     * One character's window: a surface for the engine, touches for the
+     * character. Or, in [NativeEngine.MARKS_SLOT], the hearts' and speech
+     * bubbles' window, which takes no touch and is not read out.
+     */
     @SuppressLint("ClickableViewAccessibility") // A drag of the character; no click action to offer.
     private inner class CharacterWindow(
         val slot: Int,
@@ -176,15 +185,20 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
         height: Int,
     ) : SurfaceHolder.Callback {
         private var attached = false
+        private val marks = slot == NativeEngine.MARKS_SLOT
         private val view = SurfaceView(windowContext).apply {
             setZOrderOnTop(true)
             holder.setFormat(PixelFormat.TRANSLUCENT)
             holder.addCallback(this@CharacterWindow)
-            contentDescription = NativeEngine.floatingName(handle, slot)
-            setOnTouchListener { _, event ->
-                NativeEngine.floatingPointer(handle, event.actionMasked, event.rawX, event.rawY)
-                runner.frameSoon()
-                true
+            if (marks) {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            } else {
+                contentDescription = NativeEngine.floatingName(handle, slot)
+                setOnTouchListener { _, event ->
+                    NativeEngine.floatingPointer(handle, event.actionMasked, event.rawX, event.rawY)
+                    runner.frameSoon()
+                    true
+                }
             }
         }
         private val params = WindowManager.LayoutParams(
@@ -204,7 +218,7 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
-            title = "animaEngine character"
+            title = if (marks) "animaEngine marks" else "animaEngine character"
         }
 
         private var shown = false
@@ -251,7 +265,7 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-            if (interactive) {
+            if (interactive && !marks) {
                 params.flags = base or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 params.alpha = 1f
             } else {

@@ -19,7 +19,19 @@ does, what Android allows, and what was verified.
   - a window is the character's drawn rectangle with a 16 dp margin, in
     whole dp;
   - each window holds a `SurfaceView` above a `TYPE_APPLICATION_OVERLAY`
-    window. No window covers the screen.
+    window. No character's window covers the screen.
+- **Hearts and speech bubbles get one more window.** They often reach past
+  a character's window (a bubble is wider than a cat), so they are drawn
+  in a window of their own over the whole display, above the characters'
+  (slot 8, `MARKS`):
+  - it exists only while something shows, and 1.5 s after (a heart
+    fades out, a bubble lingers); then it is taken away;
+  - it never takes a touch (`FLAG_NOT_TOUCHABLE`). Like every window that
+    lets touches through, it is drawn at the opacity Android lets through
+    from Android 12 (0.8 on the emulator), so a bubble looks slightly
+    faded. Touches reach the app below whatever the touch setting;
+  - it is called "animaEngine marks" and is hidden from screen readers,
+    which already hear each character's window.
 - **Windows are made once and moved.** A window is made when a character
   starts to float and removed when it stops. In between it is moved, and
   only when its character moved at least a pixel. It is made again only
@@ -129,8 +141,8 @@ does, what Android allows, and what was verified.
 ## Limits
 
 - At most 8 characters float, the frontmost ones.
-- Hearts, dust and speech bubbles are drawn in the app and on the
-  wallpaper, not yet over the floating characters.
+- Hearts and bubbles over other apps are drawn at 0.8 opacity (see
+  above), even when the characters themselves are not.
 - Android hides overlays over some of its own screens: the permission and
   settings pages, the notification shade and the lock screen.
 - The density is read when the service starts. If the display size
@@ -172,6 +184,7 @@ is not a phone: these numbers say nothing about a device's battery.
 | Editing (20 Dec 2026, 16-character scene) | `dumpsys window windows` counted 8 windows on the app's home and 0 in the editor. Still 0 in the library opened from it, in the system file picker, and back in the library after importing a picture. Still 0 back in the editor after adding the picture to the scene |
 | Leaving the editor | 0, 0, 3, then 8 windows, sampled every 0.25 s. The log reads "Took up the saved scene: 17 character(s)" before "Engine running"; the new picture floated with the others |
 | Home with the editor open | 8 windows over the launcher; 0 again back in the editor; 8 on the app's home |
+| Hearts and bubbles (21 Dec 2026) | A tap on a floating cat: hearts over it and its line in a bubble, in a ninth window (1080×2340, alpha 0.8, not touchable). A tap on the launcher's Gallery through that window opened Gallery. 7 s later the ninth window was gone and the 8 characters' stayed |
 
 One ANR was seen during the lock-screen test: "Input dispatching timed
 out (Application does not have a focused window)". It came after a MENU

@@ -84,6 +84,9 @@ Each line is something to do and what should happen. Note anything else.
       none of them comes back meanwhile. Leave the editor: they come back
       about a second later, the new character among them. Press Home with
       the editor open: they come back over the launcher.
+- [ ] Tap a floating character (with "Pick characters up" on): it hops,
+      gets hearts, says a line. Then tap an app's icon right under the
+      bubble: the app opens.
 - [ ] Pause and Stop from the notification. Starting again works.
 
 **Settings and data**

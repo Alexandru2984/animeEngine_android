@@ -606,7 +606,7 @@ impl Engine {
         self.scene.fade_step(Instant::now());
 
         if let Some(floating) = self.floating.as_mut() {
-            floating.plan(&self.scene);
+            floating.plan(&self.scene, (w, h));
             floating.draw(&mut self.scene)?;
             self.frames_drawn += 1;
         }
@@ -660,10 +660,13 @@ impl Engine {
                     let overlay = view
                         .overlay
                         .get_or_insert_with(|| Overlay::new(&shared.device, shared.surface_format));
+                    // The swapchain's own size, which the view's pixels
+                    // may pass by one: egui must not draw past it.
+                    let [w, h] = renderer.primary.pixel_size();
                     overlay.paint(
                         (&shared.device, &shared.queue),
                         &frame.create_view(),
-                        view.pixels,
+                        (w, h),
                         view.layout.scale,
                         &over,
                     );

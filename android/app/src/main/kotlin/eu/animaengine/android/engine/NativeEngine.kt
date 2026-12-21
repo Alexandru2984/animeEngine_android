@@ -156,6 +156,9 @@ object NativeEngine {
 
     /** As many characters as float at once (`floating::MAX_FLOATING`). */
     const val MAX_FLOATING = 8
+
+    /** The slot of the floating hearts' and speech bubbles' window, after the characters' (`floating::MARKS`). */
+    const val MARKS_SLOT = MAX_FLOATING
 }
 
 /** Where the engine keeps its files: all inside the app's private storage. */
