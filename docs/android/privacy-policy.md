@@ -55,7 +55,10 @@ date.
 ## Contact
 
 Questions: [open an issue](https://github.com/Alexandru2984/animeEngine_android/issues)
-in the app's repository.
+in the app's repository, or email
+[support@animaengine.eu](mailto:support@animaengine.eu). Mail to that
+address is forwarded by Cloudflare to the maintainer's mailbox; your
+address and your message are used only to answer you.
 
 ---
 
@@ -116,4 +119,8 @@ data ei.
 ## Contact
 
 Întrebări: [deschide un issue](https://github.com/Alexandru2984/animeEngine_android/issues)
-în depozitul aplicației.
+în depozitul aplicației, sau scrie la
+[support@animaengine.eu](mailto:support@animaengine.eu). Mesajele trimise
+la această adresă ajung, prin Cloudflare, în căsuța de mail a celui care
+întreține aplicația. Adresa ta și mesajul tău sunt folosite doar ca să-ți
+răspundă.

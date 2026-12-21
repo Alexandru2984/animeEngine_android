@@ -71,6 +71,10 @@ A page of your own is better: the website has it since 20 December 2026,
 at `https://animaengine.eu/privacy/#android`, and that address stays
 yours if the repository moves.
 
+**Contact details** (Store settings). Email: `support@animaengine.eu`,
+the address the website and the privacy policy give. Website:
+`https://animaengine.eu`. Google shows both on the store listing.
+
 **Ads.** No.
 
 **App access.** All functionality is available without special access: no
