@@ -1,6 +1,6 @@
 # animaEngine for Android: privacy policy
 
-Effective 13 December 2026. [Română mai jos](#politica-de-confidențialitate).
+Effective 21 December 2026. [Română mai jos](#politica-de-confidențialitate).
 
 animaEngine for Android (`eu.animaengine.android`) shows animated
 characters in the app, as a live wallpaper, and over other apps. This
@@ -25,8 +25,8 @@ of yours only when you pick it in Android's file picker, open it with the
 app, or send it to the app from another one. It writes one only when you
 choose where, when you export a scene or make a backup. When you send a
 scene or a character, Android's share sheet hands that one file to the
-app you pick there, and to no other.
-Uninstalling the app deletes what it stored.
+app you pick there, and to no other. Uninstalling the app deletes what it
+stored.
 
 The **Diagnostics** screen in Settings shows the app's and the device's
 versions and what the graphics engine is doing. It stays on the phone. If
@@ -61,7 +61,7 @@ in the app's repository.
 
 # Politica de confidențialitate
 
-În vigoare din 13 decembrie 2026.
+În vigoare din 21 decembrie 2026.
 
 animaEngine pentru Android (`eu.animaengine.android`) arată personaje
 animate în aplicație, ca fundal animat și peste alte aplicații. Această
@@ -83,9 +83,12 @@ Android, așa că nu poate trimite sau primi nimic printr-o rețea.
 Scenele, setările și imaginile pe care le imporți rămân pe dispozitivul
 tău, în spațiul de stocare propriu al aplicației, pe care alte aplicații
 nu îl pot citi. Aplicația citește un fișier de-al tău doar când îl alegi
-în selectorul de fișiere al Android. Scrie unul doar acolo unde alegi tu,
-când exporți o scenă sau faci o copie de rezervă. Dezinstalarea aplicației
-șterge ce a stocat.
+în selectorul de fișiere al Android, când îl deschizi cu aplicația sau
+când i-l trimiți din altă aplicație. Scrie unul doar acolo unde alegi tu,
+când exporți o scenă sau faci o copie de rezervă. Când trimiți o scenă sau
+un personaj, meniul de partajare al Android dă acel singur fișier
+aplicației pe care o alegi acolo, și niciuneia alteia. Dezinstalarea
+aplicației șterge ce a stocat.
 
 Ecranul **Diagnosticare** din Setări arată versiunile aplicației și ale
 dispozitivului și ce face motorul grafic. Rămâne pe telefon. Dacă apeși
