@@ -188,7 +188,9 @@ For the owner, in order:
    policy.~~ On the website since 20 December 2026. Fill in the Play
    Console listing and its forms ([play-console.md](play-console.md)).
 4. ~~Tag a first pre-release.~~ `android-v0.1.0-alpha.1`, on GitHub since
-   20 December 2026, with the website's APK. Sign its bundle, give Google
+   20 December 2026, with the website's APK; `android-v0.1.0-alpha.2`
+   since 21 December, with what came after (effects and bubbles, lines,
+   sending scenes, the Quick Settings tile). Sign its bundle, give Google
    Play your key at the first upload
    ([release.md](release.md#your-key-for-the-website-and-for-google-play)),
    and start the closed test: 12 testers for 14 days, for a new personal

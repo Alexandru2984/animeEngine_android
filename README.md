@@ -11,8 +11,8 @@ walking over your other apps. This is the Android app of
 desktop's Rust engine, the same scenes and the same file formats, with a
 native Android interface (Kotlin, Jetpack Compose, Material 3).
 
-> **Status: early preview.** Version 0.1.0-alpha.1 is a signed
-> [pre-release](https://github.com/Alexandru2984/animeEngine_android/releases/tag/android-v0.1.0-alpha.1),
+> **Status: early preview.** Version 0.1.0-alpha.2 is a signed
+> [pre-release](https://github.com/Alexandru2984/animeEngine_android/releases/tag/android-v0.1.0-alpha.2),
 > an APK for 64-bit phones: read
 > [animaengine.eu/download](https://animaengine.eu/download/#android-install)
 > before installing it. Nothing is on Google Play yet. Everything has been

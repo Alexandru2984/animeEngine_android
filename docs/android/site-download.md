@@ -2,9 +2,9 @@
 
 Text for animaengine.eu's Android section, in English and Romanian, to
 offer the preview APK before the app is on Google Play. The site lives in
-its own repository; this page only holds the words. The site offers
-0.1.0-alpha.1 since 20 December 2026; its README says how it takes up a
-new version.
+its own repository; this page only holds the words. The site offered
+0.1.0-alpha.1 from 20 December 2026, then 0.1.0-alpha.2 from 21 December;
+its README says how it takes up a new version.
 
 Before publishing it:
 
