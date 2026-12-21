@@ -79,6 +79,8 @@ There is no release yet.
     back.
   - **Show over other apps** starts the characters. **Stop**, in the app
     or in the notification, removes them.
+  - **Add to Quick Settings** (Android 13 and later) adds a tile that
+    starts and stops them from anywhere.
 
 ## Permissions
 

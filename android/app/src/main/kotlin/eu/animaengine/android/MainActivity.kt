@@ -24,10 +24,12 @@ class MainActivity : ComponentActivity() {
     /**
      * The screen to open on: the wallpaper's for the wallpaper picker's
      * settings button (the `.WallpaperSettings` alias), the floating
-     * characters' for their notification, else home.
+     * characters' for their notification and for a long press on their
+     * Quick Settings tile (`.FloatingTileSettings`), else home.
      */
     private fun startScreen(): StartScreen = when {
         intent?.component?.className == WALLPAPER_SETTINGS -> StartScreen.WALLPAPER
+        intent?.component?.className == FLOATING_TILE_SETTINGS -> StartScreen.FLOATING
         intent?.getStringExtra(EXTRA_OPEN) == OPEN_FLOATING -> StartScreen.FLOATING
         else -> StartScreen.HOME
     }
@@ -90,3 +92,6 @@ class MainActivity : ComponentActivity() {
 
 /** The alias the wallpaper's settings button opens (`res/xml/wallpaper.xml`): named by the namespace, whatever the application id. */
 private const val WALLPAPER_SETTINGS = "eu.animaengine.android.WallpaperSettings"
+
+/** The alias a long press on the floating characters' Quick Settings tile opens. */
+private const val FLOATING_TILE_SETTINGS = "eu.animaengine.android.FloatingTileSettings"

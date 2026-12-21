@@ -55,7 +55,8 @@ so a second variant does not build the library again.
   scene, moving a character and undoing it, recreation and rotation, the
   wallpaper's backdrop and service, and the floating characters with and
   without the overlay permission, and stepping aside from the editor (their
-  windows counted in `dumpsys window windows`).
+  windows counted in `dumpsys window windows`); their Quick Settings tile
+  as declared, and its long press opening their screen.
 - **`EngineTest`** asks the app's engine directly, below the system's file
   picker (which a test cannot drive):
   - importing, using and deleting a picture;
@@ -110,6 +111,11 @@ Run on two emulators (x86_64, SwiftShader):
   and 2 were skipped (the permission absent, or OpenGL ES); on API 26, 14
   passed and 3 were skipped (the permission absent, or Vulkan: the new
   test needs floating characters, which OpenGL ES refuses).
+- The suite of 20, with `SharingTest`, on 21 December 2026: on API 35
+  (host GPU), 18 passed and 2 were skipped; on API 26, the suite of 17
+  before it: 14 passed and 3 were skipped.
+- The suite of 21, with the Quick Settings tile, on 21 December 2026: on
+  API 35, 19 passed and 2 were skipped.
 
 The API 26 run is what found that the renderer could not start on OpenGL
 ES, and that floating windows there would be opaque

@@ -67,7 +67,8 @@ does, what Android allows, and what was verified.
   - Nothing else in the app uses the permission.
   - Back on the screen, the app checks it again (`ON_RESUME`).
 - **A foreground service the user starts.** `FloatingService` runs only
-  after the user taps **Show over other apps**:
+  after the user taps **Show over other apps**, or the Quick Settings tile
+  (below):
   - Never at boot. It is `START_NOT_STICKY` and not restarted after its
     process ends.
   - No wake lock, no request to be exempt from battery optimisation, no
@@ -88,10 +89,15 @@ does, what Android allows, and what was verified.
   > apps, while the user keeps them on; paused or stopped from its
   > notification.
 
-- **Background starts (Android 15).** The service is started only from the
-  app's own screen, while it is in front. The notification's actions only
-  reach a service that is already running. An action left over after the
-  process ended makes the service stop at once.
+- **Background starts (Android 15).** The service is started from the
+  app's own screen, while it is in front, or from a tap on its Quick
+  Settings tile. Android lets a tile's tap start a foreground service with
+  the app in the background (verified on API 35, with the app's process
+  ended first). Should a device refuse it
+  (`ForegroundServiceStartNotAllowedException`), the tap opens the app's
+  screen instead. The notification's actions only reach a service that is
+  already running. An action left over after the process ended makes the
+  service stop at once.
 - **Permission taken back.** The service watches
   `OPSTR_SYSTEM_ALERT_WINDOW` and stops when the permission goes. Stopping
   removes every window, ends the engine and its thread, and takes the
@@ -119,6 +125,31 @@ does, what Android allows, and what was verified.
   - The file picker belongs to Android, and the app cannot tell when it
     leaves the screen. Leaving the app from the picker keeps them aside
     until the picker is answered or closed.
+
+## Quick Settings tile
+
+`FloatingTileService` puts a tile, **Floating characters**, in Quick
+Settings, if the user adds it.
+
+- **Adding it.** On Android 13 and later, the floating characters' screen
+  has **Add to Quick Settings**: Android asks the user
+  (`StatusBarManager.requestAddTileService`), and the app says whether it
+  was added. Before 13, the screen says to add it from Quick Settings' edit
+  button.
+- **What it shows.** On while the characters float, paused or not; "Paused"
+  under its name while they are. It reads `FloatingService.state` while
+  Quick Settings is open, and nothing while it is closed. It is marked
+  toggleable (`TOGGLEABLE_TILE`), so screen readers call it a switch.
+- **A tap.**
+  - While they float: stops them.
+  - Otherwise, with the permission to draw over other apps: starts them,
+    as **Show over other apps** does. Notifications are not asked for here;
+    the app's screen asks the first time it starts them.
+  - Without that permission, or where Android refuses the start: opens the
+    app on the floating characters' screen, and folds Quick Settings away.
+- **A long press** opens the same screen (`.FloatingTileSettings`, an alias
+  of the app's activity for `ACTION_QS_TILE_PREFERENCES`).
+- Only the system can bind the tile (`BIND_QUICK_SETTINGS_TILE`).
 
 ## Touch
 
@@ -184,6 +215,7 @@ is not a phone: these numbers say nothing about a device's battery.
 | Editing (20 Dec 2026, 16-character scene) | `dumpsys window windows` counted 8 windows on the app's home and 0 in the editor. Still 0 in the library opened from it, in the system file picker, and back in the library after importing a picture. Still 0 back in the editor after adding the picture to the scene |
 | Leaving the editor | 0, 0, 3, then 8 windows, sampled every 0.25 s. The log reads "Took up the saved scene: 17 character(s)" before "Engine running"; the new picture floated with the others |
 | Home with the editor open | 8 windows over the launcher; 0 again back in the editor; 8 on the app's home |
+| Quick Settings tile (21 Dec 2026) | **Add to Quick Settings**: Android's dialog, then "Adăugat în Setări rapide." With the app's process ended and the launcher in front, a tap on the tile: 8 windows, foreground service `specialUse`, the launcher still in front, the tile on. Pause from the notification: the tile read "În pauză". A long press opened the floating characters' screen. A tap stopped them: 0 windows, only the tile's service bound |
 | Hearts and bubbles (21 Dec 2026) | A tap on a floating cat: hearts over it and its line in a bubble, in a ninth window (1080×2340, alpha 0.8, not touchable). A tap on the launcher's Gallery through that window opened Gallery. 7 s later the ninth window was gone and the 8 characters' stayed |
 
 One ANR was seen during the lock-screen test: "Input dispatching timed
@@ -198,4 +230,6 @@ Not yet verified:
   without a keyguard, resuming on `ACTION_SCREEN_ON` was verified;
 - a launcher that rotates;
 - Android 8–11 and Android 16;
+- the tile's fallback, which opens the app: the permission to draw over
+  other apps was on, and Android allowed the start;
 - real devices.

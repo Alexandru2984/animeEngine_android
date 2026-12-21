@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.service.wallpaper.WallpaperService
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -31,6 +32,7 @@ import eu.animaengine.android.engine.EngineClient
 import eu.animaengine.android.engine.EngineRunner
 import eu.animaengine.android.floating.FloatingService
 import eu.animaengine.android.floating.FloatingState
+import eu.animaengine.android.floating.FloatingTileService
 import eu.animaengine.android.wallpaper.WallpaperBackdrop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -292,6 +294,33 @@ class AppTest {
         Thread.sleep(SETTLE_MS)
         assertFalse(floatingServiceRunning())
         assertEquals(FloatingState.STOPPED, FloatingService.state.value)
+    }
+
+    /** Their Quick Settings tile is offered to the system alone; a long press opens their screen. */
+    @Test
+    fun floatingCharactersHaveAQuickSettingsTile() {
+        val packages = anima.packageManager
+        val tile = packages.queryIntentServices(
+            Intent(TileService.ACTION_QS_TILE).setPackage(anima.packageName),
+            PackageManager.GET_META_DATA,
+        ).single().serviceInfo
+        assertEquals(FloatingTileService::class.java.name, tile.name)
+        assertEquals(Manifest.permission.BIND_QUICK_SETTINGS_TILE, tile.permission)
+        assertTrue(tile.metaData.getBoolean(TileService.META_DATA_TOGGLEABLE_TILE))
+
+        val longPress = packages.queryIntentActivities(
+            Intent(TileService.ACTION_QS_TILE_PREFERENCES).setPackage(anima.packageName),
+            0,
+        ).single().activityInfo
+        assertEquals("eu.animaengine.android.FloatingTileSettings", longPress.name)
+        // As the system opens it: the activity it found, by name.
+        home()
+        compose.activityRule.scenario.onActivity {
+            it.startActivity(
+                Intent(TileService.ACTION_QS_TILE_PREFERENCES).setClassName(longPress.packageName, longPress.name),
+            )
+        }
+        compose.waitForText(string(R.string.floating_tile_section))
     }
 
     @Test

@@ -205,6 +205,13 @@
     <string name="floating_touch">Pick characters up with a finger</string>
     <string name="floating_touch_on_hint">A touch on or near a character goes to it, not to the app below, so a character can cover a button: move it aside, or turn this off.</string>
     <string name="floating_touch_off_hint">Every touch goes through to the app below. From Android 12 on, the characters are then a little see-through: Android passes touches only through windows that are.</string>
+    <string name="floating_tile_section">Quick Settings</string>
+    <string name="floating_tile_hint">Their Quick Settings tile starts and stops them from anywhere.</string>
+    <string name="floating_tile_hint_edit">Their Quick Settings tile starts and stops them from anywhere: add it with Quick Settings\' edit button.</string>
+    <string name="floating_add_tile">Add to Quick Settings</string>
+    <string name="tile_added">Added to Quick Settings.</string>
+    <string name="tile_already_added">It is already in Quick Settings.</string>
+    <string name="tile_paused">Paused</string>
     <string name="floating_notes">Good to know</string>
     <plurals name="floating_note_limit">
         <item quantity="one">At most %1$d character floats: the one in front.</item>

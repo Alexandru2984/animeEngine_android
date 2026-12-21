@@ -208,6 +208,13 @@
     <string name="floating_touch">Ia personajele cu degetul</string>
     <string name="floating_touch_on_hint">O atingere pe un personaj sau lângă el ajunge la el, nu la aplicația de dedesubt, așa că un personaj poate acoperi un buton: mută-l sau oprește opțiunea.</string>
     <string name="floating_touch_off_hint">Fiecare atingere trece la aplicația de dedesubt. De la Android 12, personajele sunt atunci puțin transparente: Android lasă atingerile să treacă doar prin ferestre care sunt.</string>
+    <string name="floating_tile_section">Setări rapide</string>
+    <string name="floating_tile_hint">Cardul lor din Setări rapide le pornește și le oprește de oriunde.</string>
+    <string name="floating_tile_hint_edit">Cardul lor din Setări rapide le pornește și le oprește de oriunde: adaugă-l cu butonul de editare al Setărilor rapide.</string>
+    <string name="floating_add_tile">Adaugă în Setări rapide</string>
+    <string name="tile_added">Adăugat în Setări rapide.</string>
+    <string name="tile_already_added">E deja în Setări rapide.</string>
+    <string name="tile_paused">În pauză</string>
     <string name="floating_notes">Bine de știut</string>
     <plurals name="floating_note_limit">
         <item quantity="one">Plutește cel mult %1$d personaj: cel din față.</item>

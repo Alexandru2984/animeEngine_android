@@ -2,6 +2,7 @@ package eu.animaengine.android.ui
 
 import android.Manifest
 import android.app.Application
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +49,7 @@ import eu.animaengine.android.R
 import eu.animaengine.android.engine.NativeEngine
 import eu.animaengine.android.floating.FloatingService
 import eu.animaengine.android.floating.FloatingState
+import eu.animaengine.android.floating.FloatingTileService
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
@@ -80,6 +83,25 @@ class FloatingViewModel(app: Application) : AndroidViewModel(app) {
     fun setPaused(paused: Boolean) = FloatingService.setPaused(getApplication(), paused)
 
     fun setTouches(on: Boolean) = viewModelScope.launch { anima.settings.setFloatingTouches(on) }
+
+    /** Ask Android to add their Quick Settings tile; Android asks the user. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun addTile() {
+        val app = getApplication<Application>()
+        app.getSystemService(StatusBarManager::class.java).requestAddTileService(
+            FloatingTileService.component(app),
+            app.getString(R.string.floating_title),
+            FloatingTileService.icon(app),
+            app.mainExecutor,
+        ) { result ->
+            val said = when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.tile_added
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.tile_already_added
+                else -> null
+            }
+            said?.let { messages.tryEmit(app.getString(it)) }
+        }
+    }
 
     fun noOverlaySettings() {
         messages.tryEmit(getApplication<Application>().getString(R.string.floating_no_permission_screen))
@@ -165,6 +187,18 @@ fun FloatingScreen(viewModel: FloatingViewModel, onBack: () -> Unit) {
                         if (withoutNotifications) R.string.floating_no_notifications_hint else R.string.floating_notification_hint,
                     ),
                 )
+            }
+
+            Section(stringResource(R.string.floating_tile_section))
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Hint(stringResource(R.string.floating_tile_hint))
+                    OutlinedButton(onClick = viewModel::addTile, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.floating_add_tile))
+                    }
+                } else {
+                    Hint(stringResource(R.string.floating_tile_hint_edit))
+                }
             }
 
             Section(stringResource(R.string.wallpaper_touch_section))

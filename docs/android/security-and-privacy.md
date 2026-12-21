@@ -27,7 +27,7 @@ page gathers what concerns the whole app.
 | Permission | Why | When |
 |---|---|---|
 | `SYSTEM_ALERT_WINDOW` | The floating characters' windows above other apps | Only after the user turns it on in Android's settings, from the floating characters' screen |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps the floating characters alive while the user wants them, with a notification | Only while they are shown; started by the user from the app, never at boot |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps the floating characters alive while the user wants them, with a notification | Only while they are shown; started by the user from the app or its Quick Settings tile, never at boot |
 | `POST_NOTIFICATIONS` | That notification's Pause and Stop | Asked when the floating characters start (Android 13 and later). They float whatever the answer |
 | `eu.animaengine.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Added by AndroidX for receivers that are not exported (battery saver, screen on and off), on Android before 13 | Never seen by the user. It is a signature permission of the app's own |
 
@@ -41,7 +41,7 @@ Not requested, and not used:
 - a wake lock;
 - an exemption from battery optimisation.
 
-**Exported components.** Four are exported:
+**Exported components.** Six are exported:
 
 - the launcher activity, which also takes a file another app opens with
   it or sends to it (`ACTION_VIEW`, `ACTION_SEND`; see
@@ -49,6 +49,9 @@ Not requested, and not used:
 - its `WallpaperSettings` alias, which the wallpaper picker opens;
 - the wallpaper service, which only the system can bind
   (`BIND_WALLPAPER`);
+- the floating characters' Quick Settings tile, which only the system can
+  bind (`BIND_QUICK_SETTINGS_TILE`);
+- its `FloatingTileSettings` alias, which a long press on the tile opens;
 - AndroidX's `ProfileInstallReceiver`, which requires the system's `DUMP`
   permission.
 

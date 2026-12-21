@@ -60,7 +60,9 @@ PERMISSIONS = {
 EXPORTED = {
     f"{PACKAGE}.MainActivity": None,
     f"{PACKAGE}.WallpaperSettings": None,
+    f"{PACKAGE}.FloatingTileSettings": None,
     f"{PACKAGE}.wallpaper.AnimaWallpaperService": "android.permission.BIND_WALLPAPER",
+    f"{PACKAGE}.floating.FloatingTileService": "android.permission.BIND_QUICK_SETTINGS_TILE",
     "androidx.profileinstaller.ProfileInstallReceiver": "android.permission.DUMP",
 }
 # What `debugImplementation` adds, exported: Compose's previews, and the

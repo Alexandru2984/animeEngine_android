@@ -106,8 +106,9 @@ foreground service: type `specialUse`.
   > The floating characters show the user's animated characters in small
   > windows above other apps, for as long as the user keeps them on. The
   > user starts them in the app, after allowing "Display over other
-  > apps". A notification stays while they are shown, with Pause and
-  > Stop. The service runs only while the characters are shown.
+  > apps", or with the app's Quick Settings tile once added. A
+  > notification stays while they are shown, with Pause and Stop. The
+  > service runs only while the characters are shown.
 
 - Why no other type fits: none of Android's types covers a visible overlay
   the user starts and stops.
