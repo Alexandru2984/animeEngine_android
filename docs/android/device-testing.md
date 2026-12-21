@@ -53,6 +53,10 @@ Each line is something to do and what should happen. Note anything else.
 **Editor**
 - [ ] Drag a character; throw one. Undo, redo.
 - [ ] Change name, size, opacity, speed, behaviour. Duplicate, remove.
+- [ ] Give a character a line under "What it says". Out of the editor,
+      tap it: it hops, says the line in a bubble, and gets hearts. Turn on
+      Settings → "Characters say hello when they meet", then drag one
+      character next to another: they greet each other.
 - [ ] Add a character from the library; import your own picture, a GIF,
       and a short MP4 from the phone.
 

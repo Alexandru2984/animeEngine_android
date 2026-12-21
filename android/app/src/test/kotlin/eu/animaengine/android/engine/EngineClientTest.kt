@@ -57,10 +57,15 @@ class EngineClientTest {
             reducedMotion = true,
             bump = false,
             frameRate = FrameRate.LIGHT_ON_BATTERY,
+            effects = false,
+            greet = true,
+            largeBubbles = true,
         )
         val json = settings.toJson()
         assertEquals("light_on_battery", json.getString("frame_rate"))
         assertTrue(json.getBoolean("reduced_motion"))
+        assertFalse(json.getBoolean("effects"))
+        assertTrue(json.getBoolean("large_bubbles"))
         assertEquals(settings, EngineSettings.from(json))
         assertEquals(30, FrameRate.LIGHT_ON_BATTERY.framesPerSecond(powerSaving = true))
         assertEquals(60, FrameRate.LIGHT_ON_BATTERY.framesPerSecond(powerSaving = false))
@@ -71,6 +76,25 @@ class EngineClientTest {
         assertEquals(15, FrameRate.cooled(30, thermalStatus = FrameRate.THERMAL_SEVERE))
         assertEquals(15, FrameRate.cooled(60, thermalStatus = 6))
         assertEquals(30, FrameRate.cooled(30, thermalStatus = FrameRate.THERMAL_MODERATE))
+    }
+
+    @Test
+    fun linesChangeAndTheRestOfATalkIsKept() {
+        val talk = Talk.from(
+            JSONObject("""{"phrases": ["Hi"], "every_minutes": 5, "sound": "tap.ogg", "bubble": "#ffcc00"}"""),
+        )
+        assertEquals(listOf("Hi"), talk.phrases)
+        assertEquals(5, talk.everyMinutes)
+        val patch = talk.with(phrases = talk.phrases + "Salut!", everyMinutes = 0)
+        assertEquals(2, patch.getJSONArray("phrases").length())
+        assertEquals("Salut!", patch.getJSONArray("phrases").getString(1))
+        assertEquals(0, patch.getInt("every_minutes"))
+        assertEquals("tap.ogg", patch.getString("sound"))
+        assertEquals("#ffcc00", patch.getString("bubble"))
+        // A character that says nothing has no talk in its config.
+        val silent = Talk.from(null)
+        assertTrue(silent.phrases.isEmpty())
+        assertEquals(0, silent.everyMinutes)
     }
 
     @Test

@@ -120,6 +120,7 @@ data class Character(
     val zIndex: Int,
     val physics: Boolean,
     val behavior: Behavior,
+    val talk: Talk,
 ) {
     companion object {
         fun from(json: JSONObject) = Character(
@@ -135,6 +136,7 @@ data class Character(
             zIndex = json.optInt("z_index"),
             physics = json.optBoolean("physics_enabled"),
             behavior = Behavior.from(json.optJSONObject("behavior")),
+            talk = Talk.from(json.optJSONObject("talk")),
         )
     }
 }
@@ -170,6 +172,37 @@ data class Behavior(val type: String, val speed: Double?, private val json: Stri
                 type = type,
                 speed = json?.takeIf { it.has("speed") }?.optDouble("speed"),
                 json = (json ?: of(type)).toString(),
+            )
+        }
+    }
+}
+
+/**
+ * What a character says (`config::Talk`): its own lines, one said when it
+ * is tapped, and how often it speaks up on its own. Its other settings —
+ * a sound, its bubble's colour and text size, set on the desktop — are
+ * kept as they are.
+ */
+data class Talk(val phrases: List<String>, val everyMinutes: Int, private val json: String) {
+    /** This talk with [phrases] and [everyMinutes], the rest kept. */
+    fun with(phrases: List<String> = this.phrases, everyMinutes: Int = this.everyMinutes): JSONObject =
+        JSONObject(json).put("phrases", JSONArray(phrases)).put("every_minutes", everyMinutes)
+
+    companion object {
+        /** `phrases::MAX_PHRASES` and `speech::MAX_CHARS`. */
+        const val MAX_LINES = 50
+        const val MAX_CHARS = 140
+
+        /** `phrases::EVERY_CHOICES`, in minutes: 0 is only when tapped. */
+        val EVERY = listOf(0, 1, 5, 15, 60)
+
+        // An empty talk is left out of a saved character.
+        fun from(json: JSONObject?): Talk {
+            val lines = json?.optJSONArray("phrases")
+            return Talk(
+                phrases = List(lines?.length() ?: 0) { lines!!.optString(it) },
+                everyMinutes = json?.optInt("every_minutes") ?: 0,
+                json = (json ?: JSONObject()).toString(),
             )
         }
     }
@@ -217,12 +250,20 @@ data class EngineSettings(
     val reducedMotion: Boolean,
     val bump: Boolean,
     val frameRate: FrameRate,
+    /** Hearts, dust and z's. */
+    val effects: Boolean,
+    /** Characters who meet say hello. */
+    val greet: Boolean,
+    val largeBubbles: Boolean,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("playback", playback)
         .put("reduced_motion", reducedMotion)
         .put("bump", bump)
         .put("frame_rate", frameRate.key)
+        .put("effects", effects)
+        .put("greet", greet)
+        .put("large_bubbles", largeBubbles)
 
     companion object {
         fun from(json: JSONObject) = EngineSettings(
@@ -230,6 +271,9 @@ data class EngineSettings(
             reducedMotion = json.optBoolean("reduced_motion"),
             bump = json.optBoolean("bump", true),
             frameRate = FrameRate.of(json.optString("frame_rate")),
+            effects = json.optBoolean("effects", true),
+            greet = json.optBoolean("greet"),
+            largeBubbles = json.optBoolean("large_bubbles"),
         )
     }
 }

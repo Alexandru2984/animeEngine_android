@@ -29,9 +29,9 @@ native Android interface (Kotlin, Jetpack Compose, Material 3).
 - **Tap a character** and it hops, says one of its lines in a speech
   bubble, and gets hearts, as on the desktop.
 - **An editor** for each character: size, opacity, speed, position,
-  behaviour, layer and visibility. You can undo and redo every change.
-  Every gesture has a button too: chips to select a character, arrows to
-  move it.
+  behaviour, layer, visibility, and what it says. You can undo and redo
+  every change. Every gesture has a button too: chips to select a
+  character, arrows to move it.
 - **Saved scenes.** You can name, open, duplicate, rename and delete
   scenes. You can also export or import them as `.animascene` files, or
   back them all up to one `.animabackup` file. These are the desktop's

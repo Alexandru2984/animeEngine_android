@@ -222,6 +222,15 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onLicences:
                     ToggleRow(stringResource(R.string.settings_bump), engine.bump) {
                         viewModel.changeEngine(engine.copy(bump = it))
                     }
+                    ToggleRow(stringResource(R.string.settings_effects), engine.effects) {
+                        viewModel.changeEngine(engine.copy(effects = it))
+                    }
+                    ToggleRow(stringResource(R.string.settings_greet), engine.greet) {
+                        viewModel.changeEngine(engine.copy(greet = it))
+                    }
+                    ToggleRow(stringResource(R.string.settings_large_bubbles), engine.largeBubbles) {
+                        viewModel.changeEngine(engine.copy(largeBubbles = it))
+                    }
                 }
                 Section(stringResource(R.string.settings_frame_rate))
                 Choice(

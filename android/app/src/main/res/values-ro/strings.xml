@@ -63,6 +63,24 @@
     <string name="inspector_behavior_other">%1$s — rămâne cum este; se schimbă din aplicația desktop.</string>
     <string name="inspector_move_speed">Viteza de deplasare</string>
     <string name="inspector_layer">Strat</string>
+    <string name="inspector_lines">Ce spune</string>
+    <string name="inspector_lines_hint">Când îl atingi, spune una dintre ele într-o bulă.</string>
+    <string name="inspector_lines_none">Nicio replică încă.</string>
+    <string name="inspector_line_new">O replică nouă</string>
+    <string name="inspector_line_add">Adaugă</string>
+    <string name="inspector_line_remove">Șterge</string>
+    <string name="inspector_line_remove_named">Șterge replica „%1$s”</string>
+    <string name="inspector_speaks_up">Vorbește singur</string>
+    <string name="speaks_up_off">Nu</string>
+    <string name="speaks_up_minutes">%d min</string>
+    <string name="speaks_up_hour">1 h</string>
+    <string name="speaks_up_never">Doar când îl atingi</string>
+    <plurals name="speaks_up_every">
+        <item quantity="one">În fiecare minut</item>
+        <item quantity="few">La fiecare %d minute</item>
+        <item quantity="other">La fiecare %d de minute</item>
+    </plurals>
+    <string name="speaks_up_every_hour">În fiecare oră</string>
 
     <string name="behavior_idle">Pe loc</string>
     <string name="behavior_walk">Plimbare</string>
@@ -109,6 +127,9 @@
     <string name="settings_playback">Animațiile rulează</string>
     <string name="settings_reduced_motion">Reduce mișcarea</string>
     <string name="settings_bump">Personajele se ciocnesc</string>
+    <string name="settings_effects">Inimioare, praf și z-uri</string>
+    <string name="settings_greet">Personajele se salută când se întâlnesc</string>
+    <string name="settings_large_bubbles">Text mai mare în bulele de vorbă</string>
     <string name="settings_frame_rate">Rata de cadre</string>
     <string name="frame_rate_smooth">Fluidă (aproximativ 60 pe secundă)</string>
     <string name="frame_rate_light">Ușoară (aproximativ 30 pe secundă)</string>

@@ -36,6 +36,7 @@ const EDITABLE: &[&str] = &[
     "z_index",
     "physics_enabled",
     "behavior",
+    "talk",
 ];
 
 /// The longest name a character or a scene is given.
@@ -149,15 +150,20 @@ enum Order {
     Back,
 }
 
-/// The engine settings the app shows. The rest of the config's — the
-/// little effects and greetings among them (`apply_settings`) — stay as
-/// it has them.
+/// The engine settings the app shows. The rest of the config's stay as it
+/// has them.
 #[derive(Debug, Deserialize, serde::Serialize, PartialEq)]
 struct Settings {
     playback: bool,
     reduced_motion: bool,
     bump: bool,
     frame_rate: anima_engine::pacing::FrameRate,
+    /// Hearts, dust and z's (`little_effects`).
+    effects: bool,
+    /// Characters who meet say hello (`characters_greet`).
+    greet: bool,
+    /// Larger text in every speech bubble (`large_bubbles`).
+    large_bubbles: bool,
 }
 
 /// Answer `request` for `engine`: the answer's JSON, or what went wrong,
@@ -334,6 +340,9 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             global.reduced_motion = s.reduced_motion;
             global.characters_bump = s.bump;
             global.frame_rate = s.frame_rate;
+            global.little_effects = s.effects;
+            global.characters_greet = s.greet;
+            global.large_bubbles = s.large_bubbles;
             apply_settings(&mut engine.scene, &engine.config);
             engine.save()?;
             settings(engine)
@@ -374,6 +383,9 @@ fn settings(engine: &Engine) -> Value {
         reduced_motion: g.reduced_motion,
         bump: g.characters_bump,
         frame_rate: g.frame_rate,
+        effects: g.little_effects,
+        greet: g.characters_greet,
+        large_bubbles: g.large_bubbles,
     })
 }
 
@@ -1052,15 +1064,48 @@ mod tests {
     }
 
     #[test]
-    fn what_android_does_not_draw_is_left_as_the_config_has_it() {
+    fn effects_greetings_and_bubble_size_are_settings() {
         let mut e = engine();
-        e.config.global.little_effects = true;
-        e.config.global.characters_greet = true;
-        let s = ask(&mut e, json!({"op": "settings"})).unwrap();
-        assert!(s.get("little_effects").is_none() && s.get("greet").is_none());
-        ask(&mut e, json!({"op": "set_settings", "settings": s})).unwrap();
-        // Kept for a backup to take back to the desktop.
-        assert!(e.config.global.little_effects && e.config.global.characters_greet);
+        let mut s = ask(&mut e, json!({"op": "settings"})).unwrap();
+        let before = s.clone();
+        s["effects"] = json!(false);
+        s["greet"] = json!(true);
+        s["large_bubbles"] = json!(true);
+        let back = ask(&mut e, json!({"op": "set_settings", "settings": s})).unwrap();
+        assert_eq!(
+            (&back["effects"], &back["greet"], &back["large_bubbles"]),
+            (&json!(false), &json!(true), &json!(true))
+        );
+        let g = &e.config.global;
+        assert!(!g.little_effects && g.characters_greet && g.large_bubbles);
+        assert!(e.scene.large_bubbles());
+        // What the app does not show stays as the config has it.
+        e.config.global.notify_reminders = true;
+        ask(&mut e, json!({"op": "set_settings", "settings": before})).unwrap();
+        assert!(e.config.global.notify_reminders && e.config.global.little_effects);
+        e.config.global.notify_reminders = false;
+        e.save().unwrap();
+    }
+
+    #[test]
+    fn a_characters_lines_are_tidied_and_its_other_talk_kept() {
+        let mut e = engine();
+        let id = e.scene.entities[0].id.clone();
+        let mut talk = serde_json::to_value(&e.scene.entities[0].to_config().talk).unwrap();
+        talk["phrases"] = json!(["  Salut!  ", "", "Hai\u{7}!"]);
+        talk["every_minutes"] = json!(5);
+        talk["sound"] = json!("tap.ogg");
+        let state = ask(
+            &mut e,
+            json!({"op": "edit", "id": id, "patch": {"talk": talk}}),
+        )
+        .unwrap();
+        let saved = &state["characters"][0]["talk"];
+        assert_eq!(saved["phrases"], json!(["Salut!", "Hai!"]));
+        assert_eq!(saved["every_minutes"], 5);
+        assert_eq!(saved["sound"], "tap.ogg");
+        ask(&mut e, json!({"op": "undo"})).unwrap();
+        assert!(e.scene.entities[0].to_config().talk.phrases.is_empty());
     }
 
     #[test]

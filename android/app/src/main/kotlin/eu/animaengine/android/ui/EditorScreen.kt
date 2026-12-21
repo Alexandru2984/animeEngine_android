@@ -63,6 +63,7 @@ import eu.animaengine.android.engine.Behavior
 import eu.animaengine.android.engine.Character
 import eu.animaengine.android.engine.EngineException
 import eu.animaengine.android.engine.SceneState
+import eu.animaengine.android.engine.Talk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -296,6 +297,9 @@ private fun Inspector(c: Character, viewModel: EditorViewModel) {
             )
         }
 
+        Text(stringResource(R.string.inspector_lines), style = MaterialTheme.typography.labelLarge)
+        LinesEditor(c) { patch("talk", it) }
+
         Text(stringResource(R.string.inspector_layer), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { viewModel.toFront(c.id) }) { Text(stringResource(R.string.action_to_front)) }
@@ -306,6 +310,73 @@ private fun Inspector(c: Character, viewModel: EditorViewModel) {
             TextButton(onClick = { viewModel.remove(c.id) }) {
                 Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
             }
+        }
+    }
+}
+
+/**
+ * A character's lines, each with a button to take it away; a field to add
+ * one; and how often it speaks up on its own.
+ */
+@Composable
+private fun LinesEditor(c: Character, onChange: (JSONObject) -> Unit) {
+    val talk = c.talk
+    Text(
+        stringResource(if (talk.phrases.isEmpty()) R.string.inspector_lines_none else R.string.inspector_lines_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    talk.phrases.forEachIndexed { i, line ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(line, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            val named = stringResource(R.string.inspector_line_remove_named, line)
+            TextButton(
+                onClick = { onChange(talk.with(phrases = talk.phrases.filterIndexed { j, _ -> j != i })) },
+                modifier = Modifier.semantics { contentDescription = named },
+            ) { Text(stringResource(R.string.inspector_line_remove)) }
+        }
+    }
+    if (talk.phrases.size < Talk.MAX_LINES) {
+        var text by remember(c.id) { mutableStateOf("") }
+        val add = {
+            val line = text.trim()
+            if (line.isNotEmpty()) {
+                onChange(talk.with(phrases = talk.phrases + line))
+                text = ""
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(Talk.MAX_CHARS) },
+                label = { Text(stringResource(R.string.inspector_line_new)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = add, enabled = text.isNotBlank()) {
+                Text(stringResource(R.string.inspector_line_add))
+            }
+        }
+    }
+    Text(stringResource(R.string.inspector_speaks_up), style = MaterialTheme.typography.labelLarge)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        Talk.EVERY.forEachIndexed { i, minutes ->
+            // Short on the button, whole for a screen reader.
+            val (shown, said) = when (minutes) {
+                0 -> stringResource(R.string.speaks_up_off) to stringResource(R.string.speaks_up_never)
+                60 -> stringResource(R.string.speaks_up_hour) to stringResource(R.string.speaks_up_every_hour)
+                else -> stringResource(R.string.speaks_up_minutes, minutes) to
+                    pluralStringResource(R.plurals.speaks_up_every, minutes, minutes)
+            }
+            SegmentedButton(
+                selected = minutes == talk.everyMinutes,
+                onClick = { if (minutes != talk.everyMinutes) onChange(talk.with(everyMinutes = minutes)) },
+                shape = SegmentedButtonDefaults.itemShape(i, Talk.EVERY.size),
+                modifier = Modifier.semantics { contentDescription = said },
+                label = { Text(shown, maxLines = 1) },
+            )
         }
     }
 }
