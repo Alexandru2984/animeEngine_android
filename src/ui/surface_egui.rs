@@ -7,8 +7,10 @@
 //! egui is what draws text, and a speech bubble or a right-click menu on a
 //! monitor without the panel had nothing to draw it with.
 
+#[cfg(feature = "desktop")]
 use crate::ui::{icons, theme};
 
+#[cfg(feature = "desktop")]
 pub struct SurfaceEgui {
     context: egui::Context,
     renderer: egui_wgpu::Renderer,
@@ -20,6 +22,7 @@ pub struct SurfaceEgui {
     started: std::time::Instant,
 }
 
+#[cfg(feature = "desktop")]
 impl SurfaceEgui {
     pub fn new(
         device: &wgpu::Device,
@@ -149,8 +152,9 @@ impl SurfaceEgui {
 /// so the sprites underneath stay — with the textures' changes applied
 /// before and the freed ones dropped after. The one copy of it both egui
 /// renderers use, the X11 panel's (`ui::egui_renderer`) and every surface
-/// driven by hand here; they kept a copy each.
-pub(crate) fn paint_over(
+/// driven by hand here; they kept a copy each. The Android library's
+/// overlay paints with it too.
+pub fn paint_over(
     renderer: &mut egui_wgpu::Renderer,
     context: &egui::Context,
     (device, queue): (&wgpu::Device, &wgpu::Queue),

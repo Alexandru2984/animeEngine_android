@@ -130,7 +130,7 @@ jarsigner -verify -certs animaengine-<version>.aab
 scripts/android-site-apk.sh [KEYSTORE] [ALIAS]   # ~/keys/animaengine-upload.jks, animaengine
 ```
 
-- It builds the release for `arm64-v8a` alone: 12.4 MB, against 24.7 MB
+- It builds the release for `arm64-v8a` alone: 14.5 MB, against 28.8 MB
   with both ABIs. Phones are `arm64-v8a`; `x86_64` is for emulators and
   some Chromebooks.
 - It checks the APK as a release is checked (`android-verify.py apk

@@ -77,8 +77,11 @@ APK_ENTRIES = re.compile(
 
 # The desktop's crates (Cargo.toml's `desktop`, `video` and `audio`
 # features, its Windows-only dependencies) and what only they bring in.
+# egui and egui-wgpu are not among them: the library paints the hearts and
+# speech bubbles with them (`overlay`); egui-winit, which the desktop's
+# windows need, is.
 DESKTOP_CRATES = {
-    "winit", "egui", "egui-wgpu", "egui-winit", "egui-phosphor", "async-io", "futures-lite",
+    "winit", "egui-winit", "egui-phosphor", "async-io", "futures-lite",
     "x11rb", "x11rb-protocol", "x11-dl", "ksni", "zbus", "wayland-client", "wayland-protocols",
     "wayland-protocols-wlr", "wayland-sys", "smithay-client-toolkit", "xkbcommon-dl",
     "accesskit_unix", "accesskit_winit", "global-hotkey", "windows-sys", "openh264",

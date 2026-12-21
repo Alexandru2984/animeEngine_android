@@ -12,6 +12,7 @@ mod backdrop;
 mod commands;
 mod engine;
 mod floating;
+mod overlay;
 mod registry;
 #[cfg(target_os = "android")]
 mod video;

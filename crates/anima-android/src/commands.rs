@@ -149,9 +149,9 @@ enum Order {
     Back,
 }
 
-/// The engine settings the app shows. All of them do something here: the
-/// little effects and greetings, which do not (`apply_settings`), are left
-/// as the config has them, for a backup to take back to the desktop.
+/// The engine settings the app shows. The rest of the config's — the
+/// little effects and greetings among them (`apply_settings`) — stay as
+/// it has them.
 #[derive(Debug, Deserialize, serde::Serialize, PartialEq)]
 struct Settings {
     playback: bool,

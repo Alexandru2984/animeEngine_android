@@ -129,8 +129,8 @@ does, what Android allows, and what was verified.
 ## Limits
 
 - At most 8 characters float, the frontmost ones.
-- Effects the desktop draws with its UI layer (hearts, dust, speech
-  bubbles) are not drawn on Android.
+- Hearts, dust and speech bubbles are drawn in the app and on the
+  wallpaper, not yet over the floating characters.
 - Android hides overlays over some of its own screens: the permission and
   settings pages, the notification shade and the lock screen.
 - The density is read when the service starts. If the display size

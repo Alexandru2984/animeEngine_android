@@ -23,6 +23,7 @@ use anima_engine::undo::UndoHistory;
 
 use crate::backdrop::Backdrop;
 use crate::floating::Floating;
+use crate::overlay::{Marks, Overlay};
 
 /// How many frames in a row may find the surface lost or outdated before
 /// the renderer is built again from the window; and how many rebuilds
@@ -71,6 +72,10 @@ struct View {
     layout: Layout,
     /// The last frame drawn, so an unchanged scene is not drawn again.
     last_frame: Option<u64>,
+    /// What paints the hearts and bubbles, once there were any; and
+    /// whether the last frame had some, so the one after them clears them.
+    overlay: Option<Overlay>,
+    marked: bool,
     losses: u32,
     rebuilds: u32,
 }
@@ -427,6 +432,8 @@ impl Engine {
             density,
             layout,
             last_frame: None,
+            overlay: None,
+            marked: false,
             losses: 0,
             rebuilds: 0,
         };
@@ -536,6 +543,7 @@ impl Engine {
                 self.pointer = None;
                 if self.drag.is_dragging() {
                     let tapped = at.is_some_and(|(x, y)| self.drag.was_tap(x, y, TAP_RADIUS));
+                    let pressed = self.drag.dragging_entity();
                     let undo = &mut self.undo;
                     // The flight a throw starts is play, not an edit: the
                     // step ends where the finger let go.
@@ -549,6 +557,17 @@ impl Engine {
                             undo.finish(scene);
                         },
                     );
+                    // A tap pokes the character, as on the desktop: a hop,
+                    // a line of its own, hearts. Not in the editor, where a
+                    // tap picks the character to change.
+                    if let (true, false, Some(idx), Some((x, _))) =
+                        (tapped, self.editing, pressed, at)
+                    {
+                        if let Some((w, h)) = self.scene_size() {
+                            let bounds = DesktopBounds::from_size(w, h);
+                            anima_engine::tap::poke(&mut self.scene, idx, x, bounds);
+                        }
+                    }
                 }
             }
         }
@@ -622,11 +641,34 @@ impl Engine {
             marks,
             origin,
         );
-        if view.last_frame == Some(key) {
+        let units = view.layout.units;
+        let over = Marks::of(
+            &self.scene,
+            origin,
+            (units.0 as f32, units.1 as f32),
+            Instant::now(),
+        );
+        // Hearts rise and bubbles end on their own: drawn while there are
+        // any, and once more to clear the last.
+        if view.last_frame == Some(key) && over.is_empty() && !view.marked {
             return Ok(true);
         }
         match renderer.render(&drawn, &self.scene.groups, self.editing, marks, origin) {
             Ok(frame) => {
+                if !over.is_empty() {
+                    let shared = &renderer.shared;
+                    let overlay = view
+                        .overlay
+                        .get_or_insert_with(|| Overlay::new(&shared.device, shared.surface_format));
+                    overlay.paint(
+                        (&shared.device, &shared.queue),
+                        &frame.create_view(),
+                        view.pixels,
+                        view.layout.scale,
+                        &over,
+                    );
+                }
+                view.marked = !over.is_empty();
                 renderer.present(frame);
                 view.last_frame = Some(key);
                 view.losses = 0;
@@ -666,6 +708,8 @@ impl Engine {
             match build_renderer(&view.window, view.layout.units, view.layout.scale) {
                 Ok(renderer) => {
                     view.renderer = renderer;
+                    // Its textures were the old device's.
+                    view.overlay = None;
                     let backdrop = self.backdrop_frame();
                     if let Some(view) = self.view.as_mut() {
                         show_backdrop(view, backdrop);
@@ -783,11 +827,11 @@ pub(crate) fn apply_settings(scene: &mut Scene, config: &AppConfig) {
     let global = &config.global;
     scene.global_playing = global.playback_enabled;
     scene.set_reduced_motion(global.reduced_motion);
-    // Hearts, dust and speech bubbles are the desktop's overlay's to paint
-    // (egui), which this library has none of: here they would be nothing
-    // to see, and a greeting two characters standing still for no reason.
-    scene.set_little_effects(false);
-    scene.set_greet(false);
+    // Hearts, dust and speech bubbles are painted over the characters
+    // (`crate::overlay`), as on the desktop.
+    scene.set_little_effects(global.little_effects);
+    scene.set_greet(global.characters_greet);
+    scene.set_large_bubbles(global.large_bubbles);
     scene.set_bump(global.characters_bump);
 }
 

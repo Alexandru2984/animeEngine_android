@@ -14,7 +14,7 @@ pub mod accessible;
 #[cfg(feature = "desktop")]
 pub mod banner;
 pub mod collapse;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "overlay")]
 pub mod effects;
 #[cfg(feature = "desktop")]
 mod egui_renderer;
@@ -29,11 +29,11 @@ pub mod onboarding;
 pub mod panels;
 #[cfg(feature = "desktop")]
 pub mod perf_overlay;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "overlay")]
 pub mod speech;
 #[cfg(feature = "desktop")]
 pub mod states;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "overlay")]
 pub mod surface_egui;
 pub mod theme;
 #[cfg(feature = "desktop")]

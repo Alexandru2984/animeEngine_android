@@ -87,9 +87,8 @@ default = ["desktop", "video", "audio"]
 # docs/android/architecture.md. `cargo check --lib --no-default-features`
 # keeps that boundary compiler-checked.
 desktop = [
+    "overlay",
     "dep:winit",
-    "dep:egui",
-    "dep:egui-wgpu",
     "dep:egui-winit",
     "dep:egui-phosphor",
     "dep:async-io",
@@ -105,6 +104,11 @@ desktop = [
     "dep:accesskit_unix",
     "dep:global-hotkey",
 ]
+# What is painted over the characters — the little effects and the speech
+# bubbles (`ui::effects`, `ui::speech`) — with egui on the renderer's own
+# device, and nothing else of the desktop's UI. Part of `desktop`; the
+# Android library takes it alone.
+overlay = ["dep:egui", "dep:egui-wgpu"]
 # H.264 / MP4 video support via the `openh264` C decoder. On by default;
 # build with `--no-default-features` to drop the only in-process C
 # dependency — the largest native memory-safety attack surface. A build

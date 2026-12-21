@@ -41,9 +41,11 @@ moved into `crates/anima-core`. Neither was done:
 - **The core stays where it is.** Moving `src/` would touch thousands of
   lines and turn every later merge from the desktop into a conflict.
   Instead, the core's `desktop` feature draws the line: everything that
-  needs a desktop (windows, egui, tray, D-Bus, X11, Wayland, audio,
-  OpenH264) is behind it, and the Android library builds the core
-  without it. `cargo check --lib --no-default-features` keeps that line
+  needs a desktop (windows, egui's panels and window glue, tray, D-Bus,
+  X11, Wayland, audio, OpenH264) is behind it, and the Android library
+  builds the core without it. Its `overlay` feature, part of `desktop`,
+  holds egui and the painters of the hearts and speech bubbles alone: the
+  Android library takes that. `cargo check --lib --no-default-features` keeps that line
   compiler-checked, and `scripts/android-verify.py deps` checks that none
   of the desktop's crates reaches the Android library.
 

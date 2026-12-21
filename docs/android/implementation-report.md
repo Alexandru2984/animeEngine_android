@@ -51,9 +51,11 @@ in the page linked.
   branch and a moved `crates/anima-core`
   ([architecture.md](architecture.md#the-repository)).
 - **No audio and no Rhai scripts on Android.** Nothing on Android can
-  bring in a script or a sound. Little effects and greetings are off,
-  because the desktop paints them with egui
+  bring in a script or a sound
   ([feature-parity.md](feature-parity.md#not-on-android)).
+- **Hearts and speech bubbles painted with egui**, as on the desktop: the
+  core's `overlay` feature builds its painters and nothing else of its
+  UI. The release APK grows by about 2 MB an ABI (egui and its fonts).
 - **Video through MediaCodec**, not OpenH264: the device's decoder, behind
   the core's own MP4 checks.
 - **The app's engine sleeps** when no activity is started, because
@@ -144,8 +146,8 @@ turned up four faults:
 - Floating characters need Vulkan; on devices that draw with OpenGL ES
   they are refused.
 - Undo history does not survive the engine's sleep (leaving the app).
-- Some of the desktop is not on Android: effects, speech bubbles,
-  greetings, scripts, sounds, reminders, groups and curves in the editor
+- Some of the desktop is not on Android: scripts, sounds, reminders,
+  groups and curves in the editor
   ([feature-parity.md](feature-parity.md)).
 - Four of the desktop's behaviours (wander, follow a character, tag, a
   script) run and are shown, but cannot be chosen in the editor.

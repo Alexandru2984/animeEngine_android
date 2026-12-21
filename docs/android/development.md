@@ -126,7 +126,7 @@ adb emu kill
 
 | Command | What it checks |
 | --- | --- |
-| `deps` | The native library's crates, on both Android targets, include none of the desktop's (windowing, egui, tray, D-Bus, X11, Wayland, audio, OpenH264). |
+| `deps` | The native library's crates, on both Android targets, include none of the desktop's (windowing, egui's window glue, tray, D-Bus, X11, Wayland, audio, OpenH264); egui itself is the overlay's. |
 | `apk APP.apk [--release] [--abis A,B]` | See below. |
 | `aab APP.aab` | The bundle's ABIs and its libraries' alignment. |
 

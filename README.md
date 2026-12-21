@@ -26,6 +26,8 @@ native Android interface (Kotlin, Jetpack Compose, Material 3).
     videos (MP4 with H.264), or from the ten built-in ones.
   - They walk, fall, bounce, follow your finger and bump into each other.
     You can throw them with a drag.
+- **Tap a character** and it hops, says one of its lines in a speech
+  bubble, and gets hearts, as on the desktop.
 - **An editor** for each character: size, opacity, speed, position,
   behaviour, layer and visibility. You can undo and redo every change.
   Every gesture has a button too: chips to select a character, arrows to
@@ -94,9 +96,9 @@ only through Android's file picker, one file at a time. Details:
 - **Tested on the emulator only** (Android 15, and Android 8.0 for the
   automated tests; x86_64). It has not been run on a phone. Smoothness, battery use and GPU memory on real devices
   are unmeasured.
-- **Not on Android** from the desktop: the speech bubbles and little
-  effects, greetings, Rhai scripts, sounds and reminders. The list and the
-  reasons are in [feature parity](docs/android/feature-parity.md).
+- **Not on Android** from the desktop: Rhai scripts, sounds and
+  reminders. The list and the reasons are in
+  [feature parity](docs/android/feature-parity.md).
 - **Videos.** Only MP4 with H.264 plays, decoded by the device's own
   decoder.
 - **Floating characters.**

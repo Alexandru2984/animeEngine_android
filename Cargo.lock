@@ -206,6 +206,8 @@ name = "anima-android"
 version = "0.1.0"
 dependencies = [
  "anima_engine",
+ "egui",
+ "egui-wgpu",
  "image",
  "jni 0.21.1",
  "ndk",

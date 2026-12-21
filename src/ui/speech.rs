@@ -20,6 +20,7 @@ pub fn paint(ctx: &egui::Context, bubbles: &[Shown], pixels_per_point: f32) {
     }
     // A reminder in Chinese, Japanese or Korean under a Latin locale would
     // otherwise read as empty boxes (R33); loading the face is guarded.
+    #[cfg(feature = "desktop")]
     if bubbles
         .iter()
         .any(|b| crate::ui::icons::text_needs_cjk(&b.text))
@@ -92,6 +93,7 @@ pub fn paint(ctx: &egui::Context, bubbles: &[Shown], pixels_per_point: f32) {
 /// (`crate::announce`): a live label at the top of the panel's tree, under
 /// an id of its own for each line, so the bridge announces it when it
 /// first appears. Nothing with the bridge off.
+#[cfg(feature = "desktop")]
 pub fn announce(ctx: &egui::Context) {
     let Some((n, text)) = crate::announce::latest() else {
         return;

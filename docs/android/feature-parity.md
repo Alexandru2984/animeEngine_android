@@ -23,20 +23,20 @@ see each mode's page for what was measured.
 | Backup (`.animabackup`) | Back up and restore in Settings | Through the picker on the emulator; not yet on a device |
 | Reduce motion, frame rate, battery | In Settings; battery saver lowers the frame rate | Yes |
 | Hot-reload | The wallpaper and the floating characters take up every save of the app. The floating characters step aside while the scene is edited, and come back with its last save | Yes |
+| Hearts, dust, z's ("little effects") and speech bubbles | Painted over the characters by the desktop's own painters (egui, the core's `overlay` feature), in the app and on the wallpaper; not yet over the floating characters. A tap on a character pokes it, as on the desktop: it hops, says one of its lines and gets hearts. Not in the editor, where a tap picks the character to change. Bubbles in Chinese, Japanese or Korean show empty boxes: the desktop loads a CJK face from the system, the Android library has egui's own fonts only | In the app: hearts on a tap, and a Romanian line with its diacritics |
+| Characters greeting each other | Runs when the config has it on, as a desktop backup may; the app has no switch for it yet | No |
 | Over other apps / under them | Floating characters over apps ([floating.md](floating.md)); the live wallpaper under them ([wallpaper.md](wallpaper.md)) | Yes |
 | Languages | English and Romanian screens; the engine's messages follow the screens' language | Yes (Romanian) |
 | Accessibility | Every control named for TalkBack — sliders by their label and value, the position arrows as "Move left" and so on; buttons and lists instead of every gesture (character chips select, arrows move) | Names read from the accessibility tree; a pass with TalkBack itself not yet |
-| Licences | Settings → About → Open-source licences: the app's MIT licence and those of the 163 crates and the AndroidX and Kotlin libraries it is built with (`scripts/android-third-party-licenses.py`) | Yes |
+| Licences | Settings → About → Open-source licences: the app's MIT licence and those of the 175 crates and the AndroidX and Kotlin libraries it is built with (`scripts/android-third-party-licenses.py`) | Yes |
 
 ## Not on Android
 
 | Desktop feature | Why |
 | --- | --- |
-| Hearts, dust, z's ("little effects") and speech bubbles | The desktop paints them with its egui overlay, which the Android library leaves out. The Android scene keeps both off; the settings stay in the config, so a backup takes them back to the desktop. |
-| Characters greeting each other | A greeting is a speech bubble and a heart: without them, two characters would stand still for no reason. Off on Android, kept in the config. |
 | Scripted behaviours (Rhai) | No way to bring a script in: the library imports pictures and videos only, and the core leaves scripts out of shared scenes and makes them stand still in backups. The Rhai sandbox is still compiled in, unchanged. |
 | Sounds (a tap's, a script's, a reminder's) | Nothing can ask for one: no scripts, and no way to bring a sound file in or choose one. Audio output (rodio, cpal, AAudio) is not built in, rather than shipping volume and mute controls for sounds that never play. |
-| Reminders, focus timer, bedtime, dozing, hours | Need speech bubbles or desktop notifications; not offered. Kept in the config. |
+| Reminders, focus timer, bedtime, dozing, hours | Not offered: they need a scene that runs when they are due, or the desktop's notifications, and Android holds a scene that cannot be seen. Kept in the config. |
 | Sprite groups, easing curves, multi-select, snapping | Not offered in the editor; groups and curves made on the desktop are kept and still work. |
 | Bundled presets, command palette, keyboard shortcuts, tray, global hotkeys, D-Bus, start at login, multi-monitor | Desktop integrations with no Android counterpart here. |
 | Library thumbnails of videos | As on the desktop, none: one would mean decoding the whole video. The card shows a video icon. |
