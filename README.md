@@ -36,6 +36,8 @@ native Android interface (Kotlin, Jetpack Compose, Material 3).
   scenes. You can also export or import them as `.animascene` files, or
   back them all up to one `.animabackup` file. These are the desktop's
   formats.
+- **Send a scene or a character** to a chat, a mail or a drive from the
+  share sheet. A scene or character file you receive opens in the app.
 - **A live wallpaper.** Your scene runs behind your apps, on a colour, a
   gradient or a picture of your choice. It is still when you cannot see
   it.
@@ -140,6 +142,7 @@ Tests, the emulator, the workflows and how a release is built:
   emulator, CI, and taking in changes from the desktop.
 - [Live wallpaper](docs/android/wallpaper.md) and
   [floating characters](docs/android/floating.md).
+- [Sending and receiving scenes](docs/android/sharing.md).
 - [Feature parity](docs/android/feature-parity.md) with the desktop.
 - [Security and privacy](docs/android/security-and-privacy.md).
 - [Performance](docs/android/performance.md): what was measured, and

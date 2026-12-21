@@ -19,7 +19,7 @@ see each mode's page for what was measured.
 | Physics, bumping, throwing | Yes; a character is thrown by dragging it | Yes |
 | Undo / redo | In the editor | Yes |
 | Named scenes | Saved, opened, renamed, duplicated, deleted | Opening and saving |
-| `.animascene` / `.animachar` | Exported and imported through SAF | A scene exported and imported through the picker on the emulator; not yet on a device |
+| `.animascene` / `.animachar` | Exported and imported through SAF. Sent to other apps from the share sheet: the scene on screen, a saved scene, or one character from the editor. A file opened with the app, or sent to it, is taken in ([sharing.md](sharing.md)) | A scene exported and imported through the picker on the emulator. Sending opened the share sheet; a scene file tapped in the Files app opened in the app and joined its scenes. Not yet on a device |
 | Backup (`.animabackup`) | Back up and restore in Settings | Through the picker on the emulator; not yet on a device |
 | Reduce motion, frame rate, battery | In Settings; battery saver lowers the frame rate | Yes |
 | Hot-reload | The wallpaper and the floating characters take up every save of the app. The floating characters step aside while the scene is edited, and come back with its last save | Yes |

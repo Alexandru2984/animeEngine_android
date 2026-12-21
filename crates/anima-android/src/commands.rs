@@ -97,6 +97,17 @@ enum Request {
         to: String,
         name: String,
     },
+    /// The saved scene at `path` as an `.animascene` at `to`, under its
+    /// own name.
+    ExportSavedScene {
+        path: String,
+        to: String,
+    },
+    /// The character `id` as an `.animachar` at `to`.
+    ExportCharacter {
+        id: String,
+        to: String,
+    },
     ImportScene {
         from: String,
     },
@@ -293,11 +304,21 @@ pub fn run(engine: &mut Engine, request: &str, cache: &Path) -> Result<String, S
             };
             let thumb =
                 scene_thumb::render(&engine.scene).and_then(|i| scene_thumb::encode(&i).ok());
-            let done = scene_file::export(&saved, thumb.as_deref(), &to).map_err(|e| e.said())?;
-            json!({
-                "characters": done.characters,
-                "scripts_left_out": done.scripts_left_out,
-            })
+            exported(scene_file::export(&saved, thumb.as_deref(), &to))?
+        }
+        Request::ExportSavedScene { path, to } => {
+            let to = in_cache(cache, &to)?;
+            let path = scene_path(&path)?;
+            let saved = scenes::load(&path).map_err(|e| e.said())?;
+            let thumb = scene_thumb::read(&scene_thumb::path_for(&path)).ok();
+            exported(scene_file::export(&saved, thumb.as_deref(), &to))?
+        }
+        Request::ExportCharacter { id, to } => {
+            let to = in_cache(cache, &to)?;
+            let i = index_of(engine, &id)?;
+            engine.flush();
+            let config = engine.scene.entities[i].to_config();
+            exported(scene_file::export_character(&config, &to))?
         }
         Request::ImportScene { from } => import_scene(engine, &in_cache(cache, &from)?)?,
         Request::Backup { to } => {
@@ -560,6 +581,15 @@ fn rename_scene(engine: &mut Engine, path: &Path, name: &str) -> Result<(), Stri
         engine.save()?;
     }
     Ok(())
+}
+
+/// What an export wrote, or what went wrong, for the user.
+fn exported(done: anima_engine::error::Result<scene_file::Exported>) -> Result<Value, String> {
+    let done = done.map_err(|e| e.said())?;
+    Ok(json!({
+        "characters": done.characters,
+        "scripts_left_out": done.scripts_left_out,
+    }))
 }
 
 /// An `.animascene` goes on the shelf, under a free name; an `.animachar`
@@ -1035,6 +1065,68 @@ mod tests {
             ask(&mut e, json!({"op": "delete_scene", "path": path})).unwrap();
         }
         assert_ne!(pictures[0].parent(), pictures[1].parent());
+    }
+
+    #[test]
+    fn a_saved_scene_and_one_character_go_out_as_files_of_their_own() {
+        let mut e = engine();
+        let cache = std::env::temp_dir().join(format!("anima-cmd-send-{}", std::process::id()));
+        std::fs::create_dir_all(&cache).unwrap();
+        let send = |e: &mut Engine, request: Value| -> Value {
+            serde_json::from_str(&run(e, &request.to_string(), &cache).unwrap()).unwrap()
+        };
+        let name = format!("Sent scene {}", std::process::id());
+        let list = ask(&mut e, json!({"op": "save_scene", "name": name})).unwrap();
+        let path = list["scenes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == name.as_str())
+            .unwrap()["path"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let n = e.scene.entities.len();
+
+        let file = cache.join("saved.animascene");
+        let out = send(
+            &mut e,
+            json!({"op": "export_saved_scene", "path": path, "to": file.to_string_lossy()}),
+        );
+        assert_eq!(out["characters"], n);
+        let back = send(
+            &mut e,
+            json!({"op": "import_scene", "from": file.to_string_lossy()}),
+        );
+        assert_eq!(back["character"], false);
+        assert!(back["name"].as_str().unwrap().starts_with(&name), "{back}");
+        ask(&mut e, json!({"op": "delete_scene", "path": back["path"]})).unwrap();
+        ask(&mut e, json!({"op": "delete_scene", "path": path})).unwrap();
+
+        let id = e.scene.entities[0].id.clone();
+        let file = cache.join("one.animachar");
+        let out = send(
+            &mut e,
+            json!({"op": "export_character", "id": id, "to": file.to_string_lossy()}),
+        );
+        assert_eq!(out["characters"], 1);
+        let back = send(
+            &mut e,
+            json!({"op": "import_scene", "from": file.to_string_lossy()}),
+        );
+        assert_eq!(back["character"], true);
+        assert_eq!(e.scene.entities.len(), n + 1);
+        ask(&mut e, json!({"op": "undo"})).unwrap();
+        assert_eq!(e.scene.entities.len(), n);
+
+        for bad in [
+            json!({"op": "export_saved_scene", "path": "/etc/passwd", "to": cache.join("x").to_string_lossy()}),
+            json!({"op": "export_character", "id": "nobody", "to": cache.join("x").to_string_lossy()}),
+            json!({"op": "export_character", "id": id, "to": "/etc/x.animachar"}),
+        ] {
+            assert!(run(&mut e, &bad.to_string(), &cache).is_err(), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&cache);
     }
 
     #[test]

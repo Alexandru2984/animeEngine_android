@@ -1,12 +1,15 @@
 package eu.animaengine.android.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +20,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +29,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +45,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.animaengine.android.AnimaApp
 import eu.animaengine.android.R
+import eu.animaengine.android.data.Sharing
 import eu.animaengine.android.data.Transfers
 import eu.animaengine.android.engine.EngineException
 import eu.animaengine.android.engine.SavedScene
@@ -53,6 +59,7 @@ class ScenesViewModel(app: Application) : AndroidViewModel(app) {
     private val anima = app as AnimaApp
     private val client = anima.client
     private val transfers = anima.transfers
+    private val sharing = anima.sharing
     private val res = app.resources
 
     var shelf by mutableStateOf(SceneShelf(emptyList(), null))
@@ -60,6 +67,9 @@ class ScenesViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
         private set
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** The share sheet for a scene, for the screen to open. */
+    val sending = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
 
     init {
         run { shelf = client.scenes() }
@@ -80,6 +90,27 @@ class ScenesViewModel(app: Application) : AndroidViewModel(app) {
         transfers.deliver(uri, "animascene") { file -> client.exportScene(file.path, name) }
         messages.emit(res.getString(R.string.scenes_exported))
     }
+
+    /** Send the scene on screen, as [name], to another app. */
+    fun send(name: String) = run {
+        sending.emit(
+            sharing.send(fileName(name), res.getString(R.string.share_scene)) { file ->
+                client.exportScene(file.path, name)
+            },
+        )
+    }
+
+    /** Send the saved [scene] to another app. */
+    fun send(scene: SavedScene) = run {
+        sending.emit(
+            sharing.send(fileName(scene.name), res.getString(R.string.share_scene)) { file ->
+                client.exportSavedScene(scene.path, file.path)
+            },
+        )
+    }
+
+    private fun fileName(name: String) =
+        Sharing.fileName(name, Sharing.SCENE_EXTENSION, res.getString(R.string.scenes_default_name))
 
     /** Take in the scene or character file [uri]. */
     fun import(uri: Uri) = run {
@@ -123,10 +154,27 @@ private sealed interface SceneDialog {
     data class Delete(val scene: SavedScene) : SceneDialog
 }
 
+/**
+ * The saved scenes. [received] is a file another app handed in, to take in
+ * at once; [onReceivedTaken] says it was.
+ */
 @Composable
-fun ScenesScreen(viewModel: ScenesViewModel, onBack: () -> Unit, onOpened: () -> Unit) {
+fun ScenesScreen(
+    viewModel: ScenesViewModel,
+    onBack: () -> Unit,
+    onOpened: () -> Unit,
+    received: Uri? = null,
+    onReceivedTaken: () -> Unit = {},
+) {
     val snackbar = remember { SnackbarHostState() }
     ShowMessages(viewModel.messages, snackbar)
+    ShareSheets(viewModel.sending, snackbar)
+    LaunchedEffect(received) {
+        if (received != null) {
+            onReceivedTaken()
+            viewModel.import(received)
+        }
+    }
     var dialog by remember { mutableStateOf<SceneDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val exportName = viewModel.shelf.activeScene ?: stringResource(R.string.scenes_default_name)
@@ -139,7 +187,7 @@ fun ScenesScreen(viewModel: ScenesViewModel, onBack: () -> Unit, onOpened: () ->
     ) { uri -> if (uri != null) viewModel.export(uri, exportName) }
 
     Scaffold(
-        topBar = {
+        topBar = { Column {
             BackTopBar(stringResource(R.string.scenes_title), onBack) {
                 IconButton(onClick = { menuOpen = true }) {
                     AppIcon(R.drawable.ic_more_vert, stringResource(R.string.action_more))
@@ -159,9 +207,19 @@ fun ScenesScreen(viewModel: ScenesViewModel, onBack: () -> Unit, onOpened: () ->
                             exporter.launch("$exportName.animascene")
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.scenes_send_current)) },
+                        enabled = !viewModel.busy,
+                        onClick = {
+                            menuOpen = false
+                            viewModel.send(exportName)
+                        },
+                    )
                 }
             }
-        },
+            // A large scene takes a while to write or read.
+            if (viewModel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        } },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { dialog = SceneDialog.SaveAs },
@@ -189,6 +247,7 @@ fun ScenesScreen(viewModel: ScenesViewModel, onBack: () -> Unit, onOpened: () ->
                         onOpen = { viewModel.open(scene, onOpened) },
                         onRename = { dialog = SceneDialog.Rename(scene) },
                         onDuplicate = { viewModel.duplicate(scene) },
+                        onSend = { viewModel.send(scene) },
                         onDelete = { dialog = SceneDialog.Delete(scene) },
                     )
                 }
@@ -238,6 +297,7 @@ private fun SceneRow(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
+    onSend: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -273,6 +333,13 @@ private fun SceneRow(
                         menu = false
                         onDuplicate()
                     })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_send)) },
+                        onClick = {
+                            menu = false
+                            onSend()
+                        },
+                    )
                     DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = {
                         menu = false
                         onDelete()

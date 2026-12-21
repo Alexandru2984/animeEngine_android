@@ -1,5 +1,7 @@
 package eu.animaengine.android.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -88,6 +91,22 @@ fun MessageHost(host: SnackbarHostState) {
 fun ShowMessages(messages: Flow<String>, host: SnackbarHostState) {
     LaunchedEffect(messages, host) {
         messages.collect { host.showSnackbar(it) }
+    }
+}
+
+/** Open each share sheet [intents] brings, or say that no app can take the file. */
+@Composable
+fun ShareSheets(intents: Flow<Intent>, snackbar: SnackbarHostState) {
+    val context = LocalContext.current
+    val none = stringResource(R.string.share_no_app)
+    LaunchedEffect(intents) {
+        intents.collect { intent ->
+            try {
+                context.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                snackbar.showSnackbar(none)
+            }
+        }
     }
 }
 

@@ -43,14 +43,17 @@ Not requested, and not used:
 
 **Exported components.** Four are exported:
 
-- the launcher activity;
+- the launcher activity, which also takes a file another app opens with
+  it or sends to it (`ACTION_VIEW`, `ACTION_SEND`; see
+  [Received from another app](#received-from-another-app));
 - its `WallpaperSettings` alias, which the wallpaper picker opens;
 - the wallpaper service, which only the system can bind
   (`BIND_WALLPAPER`);
 - AndroidX's `ProfileInstallReceiver`, which requires the system's `DUMP`
   permission.
 
-The floating characters' service is not exported.
+The floating characters' service is not exported, nor is the
+`FileProvider` that serves files on their way out.
 
 ## Overlay restrictions
 
@@ -101,9 +104,11 @@ nothing is written to shared storage.
 
 ## Files from outside
 
-Pictures, videos, scene files and backups reach the app only through
-Android's document picker (the Storage Access Framework). The app sees
-only the one document the user picked, and keeps no lasting access to it.
+Pictures, videos, scene files and backups reach the app through
+Android's document picker (the Storage Access Framework). Scene and
+character files can also come from another app, opened with or sent to
+this one. Either way the app sees only the one document, and keeps no
+lasting access to it.
 
 ### Going in
 
@@ -141,6 +146,18 @@ only the one document the user picked, and keeps no lasting access to it.
    newer version, say) keeps what it could not read, and the app says
    that too.
 
+### Received from another app
+
+- Only a `content://` document is read; a `file://` path, which could name
+  the app's own private files, is ignored.
+- The document then goes the way of a picked one: copied with the 512 MB
+  cap, read by the desktop's reader. What it is (scene, character, or
+  neither) is read from its contents, not its name or type.
+- The filters take `application/octet-stream`, the type apps give any
+  file they cannot name, so other such files may be offered to the app.
+  They are refused and nothing is kept
+  ([sharing.md](sharing.md#receiving)).
+
 ### Going out
 
 - **What an export contains.** A scene export or a backup is written to
@@ -148,6 +165,10 @@ only the one document the user picked, and keeps no lasting access to it.
 - **Failure.** If anything fails, the half-written document is deleted.
   The user is not left with an empty or broken file that looks like an
   export.
+- **Sending.** A scene or character sent through the share sheet is
+  written to `cache/engine/shared/`. The app's `FileProvider` serves that
+  folder alone, and the receiving app gets a read grant to the one file,
+  through the intent. Files there go after an hour, at the next send.
 
 ### Scripts
 

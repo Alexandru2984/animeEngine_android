@@ -100,6 +100,13 @@
     <string name="scenes_exported">Scene exported.</string>
     <string name="scenes_imported">Imported as %1$s.</string>
     <string name="scenes_imported_characters">The characters joined the scene.</string>
+    <string name="scenes_send_current">Send the scene on screen</string>
+    <string name="action_send">Send</string>
+    <string name="share_scene">Send the scene</string>
+    <string name="share_character">Send the character</string>
+    <string name="share_character_named">Send %1$s to another app</string>
+    <string name="share_character_file">Character</string>
+    <string name="share_no_app">No app on this phone can take the file.</string>
 
     <string name="library_title">Library</string>
     <string name="library_import">Import</string>

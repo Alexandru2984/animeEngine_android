@@ -101,6 +101,13 @@
     <string name="scenes_exported">Scena a fost exportată.</string>
     <string name="scenes_imported">Importată ca %1$s.</string>
     <string name="scenes_imported_characters">Personajele s-au alăturat scenei.</string>
+    <string name="scenes_send_current">Trimite scena de pe ecran</string>
+    <string name="action_send">Trimite</string>
+    <string name="share_scene">Trimite scena</string>
+    <string name="share_character">Trimite personajul</string>
+    <string name="share_character_named">Trimite %1$s altei aplicații</string>
+    <string name="share_character_file">Personaj</string>
+    <string name="share_no_app">Nicio aplicație de pe telefon nu poate primi fișierul.</string>
 
     <string name="library_title">Bibliotecă</string>
     <string name="library_import">Importă</string>

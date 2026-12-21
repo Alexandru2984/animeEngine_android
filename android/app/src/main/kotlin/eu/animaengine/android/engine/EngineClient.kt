@@ -41,6 +41,16 @@ class EngineClient(private val runner: EngineRunner) {
         runner.request(op("export_scene").put("to", to).put("name", name))
     }
 
+    /** Write the saved scene at [path], under its own name, as an `.animascene` at [to] (in the engine's cache). */
+    suspend fun exportSavedScene(path: String, to: String) {
+        runner.request(op("export_saved_scene").put("path", path).put("to", to))
+    }
+
+    /** Write the character [id] as an `.animachar` at [to] (in the engine's cache). */
+    suspend fun exportCharacter(id: String, to: String) {
+        runner.request(op("export_character").put("id", id).put("to", to))
+    }
+
     /** Take in the `.animascene` or `.animachar` at [from]: the name it was saved under, or null for characters. */
     suspend fun importScene(from: String): String? {
         val answer = runner.request(op("import_scene").put("from", from))

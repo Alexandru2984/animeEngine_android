@@ -65,6 +65,10 @@ Each line is something to do and what should happen. Note anything else.
       delete.
 - [ ] Export a scene to the phone's storage, then import that file:
       it comes back under a free name.
+- [ ] Scenes → ⋮ → Send the scene on screen, to yourself in a chat or a
+      mail. On the phone (or another one), tap the file there: the app
+      opens on Scenes and the scene is among them. Do the same with one
+      character, from the editor's **Send**.
 
 **Wallpaper**
 - [ ] Live wallpaper → preview → set it. Home screen: the scene moves;

@@ -25,7 +25,7 @@ Play, and getting there takes steps only the owner can take
 | Android | minSdk 26, targetSdk 37; `arm64-v8a` and `x86_64`; 16 KB pages |
 | Size | Release APK 24.5 MB, both ABIs |
 | Strings | English and Romanian, every user-facing string |
-| Tests | 40 native, 14 Kotlin unit, 17 instrumented; the desktop's own suite |
+| Tests | 41 native, 15 Kotlin unit, 20 instrumented; the desktop's own suite |
 
 ## What was built
 

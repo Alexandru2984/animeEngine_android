@@ -44,6 +44,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A scene or character file another app opens with this one,
+                 or sends to it. Other apps know .animascene and .animachar
+                 as any file (application/octet-stream); the engine reads
+                 what the file holds and refuses anything not its own
+                 (docs/android/sharing.md). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/vnd.animaengine.scene" />
+                <data android:mimeType="application/vnd.animaengine.character" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/vnd.animaengine.scene" />
+                <data android:mimeType="application/vnd.animaengine.character" />
+            </intent-filter>
         </activity>
 
         <!-- The wallpaper picker's settings button: the app, opened on its
@@ -53,6 +73,18 @@
             android:exported="true"
             android:label="@string/wallpaper_title"
             android:targetActivity=".MainActivity" />
+
+        <!-- Scenes and characters on their way to another app, read only
+             through the grant the share sheet's intent carries. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
 
         <!-- The live wallpaper. Only the system may bind it
              (BIND_WALLPAPER); the user sets it through the system's own

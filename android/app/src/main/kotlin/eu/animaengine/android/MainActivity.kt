@@ -1,6 +1,8 @@
 package eu.animaengine.android
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -9,7 +11,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import eu.animaengine.android.data.Sharing
 import eu.animaengine.android.data.ThemeMode
 import eu.animaengine.android.ui.AnimaNavHost
 import eu.animaengine.android.ui.StartScreen
@@ -27,9 +32,17 @@ class MainActivity : ComponentActivity() {
         else -> StartScreen.HOME
     }
 
+    /**
+     * A scene or character file another app handed in, until the scenes
+     * screen takes it in. Read from the intent once: not again when the
+     * activity is made again (rotation), which would take it in twice.
+     */
+    private var received by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) received = Sharing.received(intent)
         val settings = (application as AnimaApp).settings
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
@@ -50,9 +63,20 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             AnimaTheme(dark = dark) {
-                AnimaNavHost(start = startScreen(), onExit = ::finish)
+                AnimaNavHost(
+                    start = startScreen(),
+                    received = received,
+                    onReceivedTaken = { received = null },
+                    onExit = ::finish,
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Sharing.received(intent)?.let { received = it }
     }
 
     companion object {

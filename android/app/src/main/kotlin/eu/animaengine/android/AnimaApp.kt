@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.util.SizeF
 import android.view.WindowManager
 import eu.animaengine.android.data.AppSettings
+import eu.animaengine.android.data.Sharing
 import eu.animaengine.android.data.Transfers
 import eu.animaengine.android.engine.EngineClient
 import eu.animaengine.android.engine.EngineRunner
@@ -75,6 +76,7 @@ class AnimaApp : Application() {
     val client: EngineClient by lazy { EngineClient(engine) }
     val settings: AppSettings by lazy { AppSettings(this) }
     val transfers: Transfers by lazy { Transfers(this) }
+    val sharing: Sharing by lazy { Sharing(this) }
 
     /** Whether the engine's notices about the config were asked for: once a run, as the desktop does. */
     var noticesAsked = false

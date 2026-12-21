@@ -48,7 +48,7 @@ so a second variant does not build the library again.
 
 ### Instrumented tests
 
-`android/app/src/androidTest` holds two classes:
+`android/app/src/androidTest` holds three classes:
 
 - **`AppTest`** drives the app through its screens: launch and drawing,
   every screen and back, the diagnostics and their Copy button, saving a
@@ -63,6 +63,10 @@ so a second variant does not build the library again.
     the app's folders;
   - an edit outliving its engine;
   - the engine waking from sleep with its scene.
+- **`SharingTest`** sends the scene as the share sheet would and reads
+  the file back through the app's provider, opens that file with the app
+  (`ACTION_VIEW`) and finds it among the scenes, and checks that only
+  `content://` documents are taken in.
 
 With a device or emulator connected:
 

@@ -78,9 +78,10 @@ account, no login.
 
 **Content rating.** In the questionnaire, the app has no violence, no
 sexual content, no profanity, no drugs, no gambling and no purchases. It
-lets no one talk to anyone or share anything, shares no location, and has
-no content from other users: pictures a person imports stay on their
-phone. The rating that comes out should be the lowest (PEGI 3 /
+has no chat and no way for its users to reach each other, shares no
+location, and has no content from other users: pictures a person imports
+stay on their phone. Sending a scene goes through Android's share sheet,
+to an app the user picks; the app itself sends nothing anywhere. The rating that comes out should be the lowest (PEGI 3 /
 Everyone), but the questionnaire decides.
 
 **Target audience.** Your choice. Including ages under 13 brings in
@@ -93,6 +94,9 @@ ads, no data), but 13 and over keeps the first review simpler.
   **No.**
 - Then the form asks nothing about encryption or deletion. The section
   will say "No data collected" and "No data shared with third parties".
+  A scene the user sends through the share sheet is a transfer they start
+  themselves, to an app they pick, which Google's form does not count as
+  sharing.
 
 **Foreground service permissions.** The floating characters are the only
 foreground service: type `specialUse`.

@@ -1,16 +1,20 @@
 package eu.animaengine.android.ui
 
 import android.app.Application
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -19,6 +23,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -59,6 +64,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.animaengine.android.AnimaApp
 import eu.animaengine.android.R
+import eu.animaengine.android.data.Sharing
 import eu.animaengine.android.engine.Behavior
 import eu.animaengine.android.engine.Character
 import eu.animaengine.android.engine.EngineException
@@ -68,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.IOException
 
 /** The editor's view of the engine's scene. The scene itself stays in the engine. */
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
@@ -79,6 +86,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var state by mutableStateOf(SceneState.EMPTY)
         private set
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** The share sheet for a character, for the screen to open. */
+    val sending = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
+
+    /** Whether a character is being written to send. */
+    var sendingNow by mutableStateOf(false)
+        private set
 
     init {
         // The floating characters step aside until the editor has closed.
@@ -112,6 +126,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun toFront(id: String) = apply { client.toFront(id) }
     fun toBack(id: String) = apply { client.toBack(id) }
     fun undo() = apply { client.undo() }
+
+    /** Send the character [c] to another app. */
+    fun send(c: Character) {
+        if (sendingNow) return
+        val res = getApplication<Application>().resources
+        viewModelScope.launch {
+            sendingNow = true
+            try {
+                val name = Sharing.fileName(c.name, Sharing.CHARACTER_EXTENSION, res.getString(R.string.share_character_file))
+                sending.emit(
+                    anima.sharing.send(name, res.getString(R.string.share_character)) { file ->
+                        client.exportCharacter(c.id, file.path)
+                    },
+                )
+            } catch (e: EngineException) {
+                messages.emit(e.message ?: "")
+            } catch (e: IOException) {
+                messages.emit(res.getString(R.string.error_file, e.message ?: ""))
+            } finally {
+                sendingNow = false
+            }
+        }
+    }
     fun redo() = apply { client.redo() }
 
     private fun apply(request: suspend () -> SceneState) {
@@ -144,6 +181,7 @@ fun EditorScreen(viewModel: EditorViewModel, onBack: () -> Unit, onAddCharacter:
     val state = viewModel.state
     val snackbar = remember { SnackbarHostState() }
     ShowMessages(viewModel.messages, snackbar)
+    ShareSheets(viewModel.sending, snackbar)
     // Back from the library with a character added: show it.
     DisposableEffect(Unit) {
         viewModel.refresh()
@@ -305,8 +343,22 @@ private fun Inspector(c: Character, viewModel: EditorViewModel) {
             OutlinedButton(onClick = { viewModel.toFront(c.id) }) { Text(stringResource(R.string.action_to_front)) }
             OutlinedButton(onClick = { viewModel.toBack(c.id) }) { Text(stringResource(R.string.action_to_back)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             OutlinedButton(onClick = { viewModel.duplicate(c.id) }) { Text(stringResource(R.string.action_duplicate)) }
+            val sendLabel = stringResource(R.string.share_character_named, c.name)
+            OutlinedButton(
+                onClick = { viewModel.send(c) },
+                enabled = !viewModel.sendingNow,
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.semantics { contentDescription = sendLabel },
+            ) {
+                AppIcon(R.drawable.ic_share, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.action_send))
+            }
             TextButton(onClick = { viewModel.remove(c.id) }) {
                 Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
             }

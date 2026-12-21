@@ -21,8 +21,11 @@ access, so it cannot send or receive anything over a network.
 
 Your scenes, settings and the pictures you import stay on your device, in
 the app's own storage, which other apps cannot read. The app reads a file
-of yours only when you pick it in Android's file picker. It writes one
-only when you choose where, when you export a scene or make a backup.
+of yours only when you pick it in Android's file picker, open it with the
+app, or send it to the app from another one. It writes one only when you
+choose where, when you export a scene or make a backup. When you send a
+scene or a character, Android's share sheet hands that one file to the
+app you pick there, and to no other.
 Uninstalling the app deletes what it stored.
 
 The **Diagnostics** screen in Settings shows the app's and the device's

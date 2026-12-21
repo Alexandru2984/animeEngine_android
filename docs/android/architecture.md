@@ -113,7 +113,7 @@ One Gradle module, Kotlin and Jetpack Compose with Material 3.
 | `AnimaApp` | The composition root: the app's engine (made when first needed), settings, frame-rate policy (battery saver, thermal status), and the rule that lets the engine sleep when no activity is started. |
 | `engine` | `NativeEngine` (the JNI declarations), `EngineRunner` (an engine's thread, surface and frame loop), `EngineClient` (requests by name, typed answers). |
 | `ui` | The screens: home, editor, scenes, library, live wallpaper, floating, settings, licences. |
-| `data` | DataStore settings, and file transfer through the Storage Access Framework. |
+| `data` | DataStore settings; file transfer through the Storage Access Framework; files sent to and received from other apps (`Sharing`, a `FileProvider`). |
 | `wallpaper` | `AnimaWallpaperService`: a runner with a viewer engine for each place Android shows the wallpaper. |
 | `floating` | `FloatingService`, a `specialUse` foreground service, and its windows. |
 
