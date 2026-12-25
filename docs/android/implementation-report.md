@@ -25,7 +25,7 @@ Play, and getting there takes steps only the owner can take
 | Android | minSdk 26, targetSdk 37; `arm64-v8a` and `x86_64`; 16 KB pages |
 | Size | Release APK 24.5 MB, both ABIs |
 | Strings | English and Romanian, every user-facing string |
-| Tests | 41 native, 15 Kotlin unit, 22 instrumented; the desktop's own suite |
+| Tests | 41 native, 17 Kotlin unit, 23 instrumented; the desktop's own suite |
 
 ## What was built
 
@@ -161,6 +161,20 @@ turned up four faults:
    app or the notification
    ([floating.md](floating.md#what-was-verified)). An instrumented test
    starts and stops them five times, and checks that none comes back.
+
+### Found by the accessibility checks
+
+10. **Three accessibility faults.** Google's Accessibility Test Framework
+    now checks every screen on each tap of the instrumented tests. It
+    found three faults:
+    - library cards cut off at the screen's edge had no label;
+    - switch rows were 40 dp tall, under 48;
+    - fields' outlines and switches that are off stood at 2.3:1 on the
+      light theme.
+
+    The cards now carry their own label, the rows are 48 dp, and two
+    colours are darker. A unit test now holds both themes to WCAG AA
+    contrast ([accessibility.md](accessibility.md)).
 
 ## Known limitations
 

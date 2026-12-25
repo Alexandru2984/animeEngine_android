@@ -532,10 +532,12 @@ fun LabeledSlider(
 @Composable
 fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     // The whole row is the switch: its label can be tapped, and a screen
-    // reader reads one control, named by it.
+    // reader reads one control, named by it. At least 48 dp tall, as a
+    // finger needs: the switch alone is 32.
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

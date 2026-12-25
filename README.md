@@ -147,6 +147,8 @@ Tests, the emulator, the workflows and how a release is built:
 - [Sending and receiving scenes](docs/android/sharing.md).
 - [Feature parity](docs/android/feature-parity.md) with the desktop.
 - [Security and privacy](docs/android/security-and-privacy.md).
+- [Accessibility](docs/android/accessibility.md): what TalkBack reads,
+  contrast, and the checks every test run makes.
 - [Performance](docs/android/performance.md): what was measured, and
   where.
 - [Release](docs/android/release.md): building, signing and checking a

@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 // The desktop design system's tokens (docs/design-system.md), so both
-// editions look like one product.
+// editions look like one product. Two are darker here, for WCAG 2.2 AA
+// (ThemeContrastTest): the light accent, from #5163E8, so that text in it
+// reads at 4.5:1 on panels too; and the outline of fields and other
+// controls, from #9CA3AF light and #6B7280 dark, to stand out at 3:1.
 private val Dark = darkColorScheme(
     primary = Color(0xFF7C8EFF),
     onPrimary = Color(0xFF15181E),
@@ -25,13 +28,13 @@ private val Dark = darkColorScheme(
     onSurfaceVariant = Color(0xFFA8ADB7),
     surfaceContainer = Color(0xFF1E222B),
     surfaceContainerHigh = Color(0xFF262B36),
-    outline = Color(0xFF6B7280),
+    outline = Color(0xFF7D8491),
     error = Color(0xFFF26565),
     onError = Color(0xFF15181E),
 )
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF5163E8),
+    primary = Color(0xFF4D5FE4),
     onPrimary = Color(0xFFFBFBFC),
     primaryContainer = Color(0xFFDDE1FF),
     onPrimaryContainer = Color(0xFF1A1D4F),
@@ -45,7 +48,7 @@ private val Light = lightColorScheme(
     onSurfaceVariant = Color(0xFF5A6070),
     surfaceContainer = Color(0xFFF2F3F6),
     surfaceContainerHigh = Color(0xFFFFFFFF),
-    outline = Color(0xFF9CA3AF),
+    outline = Color(0xFF7D8491),
     error = Color(0xFFC7322F),
     onError = Color(0xFFFBFBFC),
 )

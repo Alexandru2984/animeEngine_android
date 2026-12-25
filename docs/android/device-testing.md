@@ -119,6 +119,10 @@ Each line is something to do and what should happen. Note anything else.
 
 **TalkBack** (optional)
 - [ ] Turn on TalkBack: each button, slider and arrow says what it is.
+      In **Library**, a card says its character's name and whether it is
+      built in.
+- [ ] Settings → Display → Font size at its largest: every screen can
+      still be read and scrolled.
 
 ## What to send back
 

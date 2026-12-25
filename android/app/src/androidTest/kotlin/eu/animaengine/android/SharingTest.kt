@@ -3,6 +3,7 @@ package eu.animaengine.android
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ActivityScenario
@@ -19,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +35,10 @@ class SharingTest {
 
     @get:Rule(order = 1)
     val screenshots = ScreenshotOnFailure()
+
+    /** As in [AppTest]: each tap first checks the screen's accessibility. */
+    @Before
+    fun checkAccessibilityOnEveryAction() = compose.enableAccessibilityChecks()
 
     @After
     fun forgetTheSentFiles() {

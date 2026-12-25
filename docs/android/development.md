@@ -57,7 +57,8 @@ so a second variant does not build the library again.
   without the overlay permission, stepping aside from the editor, and
   stopped five times over with no window left or back (their windows
   counted in `dumpsys window windows`); their Quick Settings tile
-  as declared, and its long press opening their screen.
+  as declared, and its long press opening their screen. Every screen
+  through the accessibility checks, one by one.
 - **`EngineTest`** asks the app's engine directly, below the system's file
   picker (which a test cannot drive):
   - importing, using and deleting a picture;
@@ -69,6 +70,12 @@ so a second variant does not build the library again.
   the file back through the app's provider, opens that file with the app
   (`ACTION_VIEW`) and finds it among the scenes, and checks that only
   `content://` documents are taken in.
+
+In `AppTest` and `SharingTest`, every tap and scroll first runs Google's
+Accessibility Test Framework on the whole screen. An error, such as a
+control without a name or one under 48 dp, fails the test
+([accessibility.md](accessibility.md)). The JVM's `ThemeContrastTest`
+holds both themes to WCAG AA contrast.
 
 With a device or emulator connected:
 

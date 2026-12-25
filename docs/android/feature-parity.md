@@ -28,7 +28,7 @@ see each mode's page for what was measured.
 | Characters greeting each other | Settings → "Characters say hello when they meet": one says hello, the other answers, a heart between them | Yes: two characters dragged together |
 | Over other apps / under them | Floating characters over apps ([floating.md](floating.md)), started and stopped from the app, its notification or a Quick Settings tile; the live wallpaper under them ([wallpaper.md](wallpaper.md)) | Yes |
 | Languages | English and Romanian screens; the engine's messages follow the screens' language | Yes (Romanian) |
-| Accessibility | Every control named for TalkBack — sliders by their label and value, the position arrows as "Move left" and so on; buttons and lists instead of every gesture (character chips select, arrows move) | Names read from the accessibility tree; a pass with TalkBack itself not yet |
+| Accessibility | Every control named for TalkBack — sliders by their label and value, the position arrows as "Move left" and so on; buttons and lists instead of every gesture (character chips select, arrows move); touch targets of 48 dp; both themes at WCAG AA contrast ([accessibility.md](accessibility.md)) | Every screen through Google's Accessibility Test Framework, on each tap of the tests; a pass with TalkBack itself not yet |
 | Licences | Settings → About → Open-source licences: the app's MIT licence and those of the 175 crates and the AndroidX and Kotlin libraries it is built with (`scripts/android-third-party-licenses.py`) | Yes |
 
 ## Not on Android

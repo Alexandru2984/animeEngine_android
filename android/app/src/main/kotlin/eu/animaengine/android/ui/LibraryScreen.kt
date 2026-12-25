@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -213,11 +215,23 @@ private const val SEARCH_FROM = 8
 
 @Composable
 private fun AssetCard(asset: LibraryAsset, onAdd: () -> Unit, onDelete: () -> Unit) {
-    Card(onClick = onAdd) {
+    // Like the desktop, a video has no thumbnail: one would decode it all.
+    val video = asset.thumbnail == null && asset.isVideo
+    val status = stringResource(
+        when {
+            asset.builtIn -> R.string.library_built_in
+            asset.inUse -> R.string.library_in_use
+            else -> R.string.library_imported_label
+        },
+    )
+    // Named whole, so that a card cut off at the screen's edge, its name
+    // below it, still says what it adds.
+    val label = listOfNotNull(asset.name, stringResource(R.string.library_video).takeIf { video }, status)
+        .joinToString(", ")
+    Card(onClick = onAdd, modifier = Modifier.semantics { contentDescription = label }) {
         Column {
             val tile = Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp)
-            // Like the desktop, a video has no thumbnail: one would decode it all.
-            if (asset.thumbnail == null && asset.isVideo) {
+            if (video) {
                 Box(tile, contentAlignment = Alignment.Center) {
                     AppIcon(
                         R.drawable.ic_movie,
@@ -232,13 +246,7 @@ private fun AssetCard(asset: LibraryAsset, onAdd: () -> Unit, onDelete: () -> Un
                 Column(Modifier.align(Alignment.CenterStart).padding(end = 48.dp)) {
                     Text(asset.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        stringResource(
-                            when {
-                                asset.builtIn -> R.string.library_built_in
-                                asset.inUse -> R.string.library_in_use
-                                else -> R.string.library_imported_label
-                            },
-                        ),
+                        status,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

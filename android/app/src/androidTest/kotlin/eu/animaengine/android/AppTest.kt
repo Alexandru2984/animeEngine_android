@@ -13,14 +13,17 @@ import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.service.wallpaper.WallpaperService
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.animaengine.android.Fixture.TIMEOUT_MS
@@ -42,6 +45,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +60,23 @@ class AppTest {
     val screenshots = ScreenshotOnFailure()
 
     private val back get() = string(R.string.action_back)
+
+    /**
+     * Every tap and scroll below first checks the whole screen with
+     * Google's Accessibility Test Framework: a name for each control, big
+     * enough to touch, text that can be read against what is behind it.
+     */
+    @Before
+    fun checkAccessibilityOnEveryAction() = compose.enableAccessibilityChecks()
+
+    /** The screen shown now, through the same checks, named in what fails. */
+    private fun checkAccessibility(screen: String) {
+        try {
+            compose.onRoot().tryPerformAccessibilityChecks()
+        } catch (e: RuntimeException) {
+            throw AssertionError("$screen: ${e.message}", e)
+        }
+    }
 
     /** On the home screen, with the scene drawn on its preview. */
     private fun home() {
@@ -100,6 +121,36 @@ class AppTest {
         compose.waitForText("Third-party software in animaEngine for Android", substring = true)
         goBack()
         compose.waitForText(string(R.string.settings_about))
+        goBack()
+        home()
+    }
+
+    /** Each screen, and the editor with a character chosen, as a screen reader's user meets it. */
+    @Test
+    fun everyScreenPassesTheAccessibilityChecks() {
+        home()
+        checkAccessibility("home")
+        for (screen in listOf(R.string.scenes_title, R.string.library_title, R.string.wallpaper_title, R.string.floating_title)) {
+            open(screen)
+            if (screen == R.string.library_title) compose.waitForText(string(R.string.library_built_in))
+            checkAccessibility(string(screen))
+            goBack()
+            compose.waitForText(string(R.string.home_edit_scene))
+        }
+        compose.onNodeWithContentDescription(string(R.string.settings_title)).performClick()
+        compose.waitForDescription(back)
+        checkAccessibility(string(R.string.settings_title))
+        goBack()
+        home()
+
+        val scene = engine { state() }
+        val chosen = scene.characters.first { c -> scene.characters.count { it.name == c.name } == 1 }
+        compose.onNodeWithText(string(R.string.home_edit_scene)).performClick()
+        compose.waitForText(chosen.name)
+        checkAccessibility("editor")
+        compose.onAllNodesWithText(chosen.name).onFirst().performClick()
+        compose.waitForDescription(string(R.string.inspector_move_right))
+        checkAccessibility("editor, ${chosen.name} chosen")
         goBack()
         home()
     }
