@@ -92,6 +92,11 @@ Each line is something to do and what should happen. Note anything else.
       gets hearts, says a line. Then tap an app's icon right under the
       bubble: the app opens.
 - [ ] Pause and Stop from the notification. Starting again works.
+- [ ] Stop them a few times each from the app, the notification and the
+      tile, once right after starting them: every character goes at once
+      and none comes back. With USB debugging, `adb logcat -s animaEngine`
+      prints how long it took: "8 floating window(s) taken away 55 ms
+      after stopping".
 - [ ] **Add to Quick Settings** (Android 13 and later), or add the tile
       from Quick Settings' edit button. Leave the app, then tap the tile:
       the characters float. Tap it again: they go. A long press opens

@@ -6,6 +6,7 @@ import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.util.SizeF
@@ -55,6 +56,9 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
     // whether they step aside; drawn only when shown and not aside.
     private var shown = true
     @Volatile private var aside = false
+
+    /** Set by [release], before anything else: no window is shown again after it. */
+    @Volatile private var ended = false
 
     /**
      * Told, on the engine thread, when a window cannot be drawn on: then
@@ -107,14 +111,36 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
         runner.setStage(size.width, size.height)
     }
 
-    /** Take every window away, then end the engine. */
+    /**
+     * Take every window away, then end the engine.
+     *
+     * The windows go first, ahead of whatever waits on the engine's thread.
+     * And no frame may show them again: a window taken away is one the
+     * engine asks back at its next frame (as after stepping aside), and a
+     * frame that ran between the two would have put windows back on screen
+     * that nothing then took away, frozen there until the app was stopped
+     * by force.
+     */
     fun release() {
-        runner.onEngineThread { takeAwayWindows() }
+        ended = true
+        val asked = SystemClock.elapsedRealtime()
+        runner.onEngineThreadFirst {
+            val shown = stack.size
+            takeAwayWindows()
+            Log.i(TAG, "$shown floating window(s) taken away ${SystemClock.elapsedRealtime() - asked} ms after stopping")
+        }
         runner.release()
     }
 
+    /** Every window off screen: each one, whatever taking another away did. */
     private fun takeAwayWindows() {
-        stack.forEach { it.hide() }
+        for (window in stack) {
+            try {
+                window.hide()
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "A floating window could not be taken away: ${e.message}")
+            }
+        }
         stack.clear()
         windows.fill(null)
     }
@@ -126,7 +152,7 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
      * shown again, in order — only when the scene's order changes.
      */
     private fun place(handle: Long) {
-        if (aside) return
+        if (aside || ended) return
         val rects = NativeEngine.floatingWindows(handle) ?: return
         val layers = IntArray(windows.size)
         for (slot in windows.indices) {
@@ -292,8 +318,13 @@ class FloatingCharacters(context: Context, interactive: Boolean) {
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            NativeEngine.detachWindow(handle, slot)
             attached = false
+            // Thrown from here, it would cut the window's removal short.
+            try {
+                NativeEngine.detachWindow(handle, slot)
+            } catch (e: EngineException) {
+                Log.w(TAG, "A floating window's surface was let go of badly: ${e.message}")
+            }
         }
     }
 

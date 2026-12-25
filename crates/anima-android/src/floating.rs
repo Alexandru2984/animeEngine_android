@@ -98,6 +98,11 @@ pub struct Floating {
     marks: Marks,
     marks_rect: PxRect,
     marks_until: Option<Instant>,
+    /// The slot whose window waited its full second for an image at the
+    /// last frame ([`MARKS`] for the marks'): drawn last at the next, so
+    /// that one window the compositor holds keeps none of the others
+    /// still. Said once, not each frame.
+    stalled: Option<usize>,
 }
 
 impl Floating {
@@ -111,6 +116,7 @@ impl Floating {
             marks: Marks::default(),
             marks_rect: PxRect::default(),
             marks_until: None,
+            stalled: None,
         }
     }
 
@@ -228,13 +234,23 @@ impl Floating {
     }
 
     /// Draw every window whose picture changed.
+    ///
+    /// A window whose image does not come within wgpu's second
+    /// (`SurfaceError::Timeout`) ends the frame: the compositor is not
+    /// taking images, as when Android hides overlays, and each window
+    /// after it would wait as long. Nine windows would hold the engine's
+    /// thread, and with it the windows' removal when the user stops
+    /// them, for nine seconds. That window is drawn last at the next
+    /// frame.
     pub fn draw(&mut self, scene: &mut Scene) -> Result<(), String> {
         let Some(shared) = self.shared.as_mut() else {
             return Ok(());
         };
+        let stalled = self.stalled.take();
         let density = self.density;
-        for (slot, window) in self.slots.iter().zip(self.windows.iter_mut()) {
-            let (Some(slot), Some(window)) = (slot, window) else {
+        let last = stalled.filter(|&i| i < MAX_FLOATING);
+        for i in (0..MAX_FLOATING).filter(|&i| Some(i) != last).chain(last) {
+            let (Some(slot), Some(window)) = (&self.slots[i], &mut self.windows[i]) else {
                 continue;
             };
             let Some(entity) = scene.entities.iter_mut().find(|e| e.id == slot.id) else {
@@ -262,7 +278,15 @@ impl Floating {
                     window.surface.present(shared, frame);
                     window.last_frame = Some(key);
                 }
-                Err(wgpu::SurfaceError::Timeout) => {}
+                Err(wgpu::SurfaceError::Timeout) => {
+                    self.stalled = Some(i);
+                    if stalled.is_none() {
+                        tracing::warn!(
+                            "A floating window waited a second for an image: frame given up"
+                        );
+                    }
+                    return Ok(());
+                }
                 Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
                     let (w, h) = (window.surface.window_width, window.surface.window_height);
                     window.surface.resize(shared, w, h);
@@ -305,7 +329,14 @@ impl Floating {
                 window.surface.present(shared, frame);
                 window.last_frame = marks.is_empty().then_some(CLEARED);
             }
-            Err(wgpu::SurfaceError::Timeout) => {}
+            Err(wgpu::SurfaceError::Timeout) => {
+                self.stalled = Some(MARKS);
+                if stalled.is_none() {
+                    tracing::warn!(
+                        "The floating marks waited a second for an image: frame given up"
+                    );
+                }
+            }
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
                 let (w, h) = (window.surface.window_width, window.surface.window_height);
                 window.surface.resize(shared, w, h);

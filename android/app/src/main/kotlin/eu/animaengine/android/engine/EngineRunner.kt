@@ -207,7 +207,16 @@ class EngineRunner(
     }
 
     /** Run [block] on the engine thread with the engine's handle, if it has one. */
-    fun onEngineThread(block: (Long) -> Unit) = handler.post {
+    fun onEngineThread(block: (Long) -> Unit) = handler.post { runWithHandle(block) }
+
+    /**
+     * As [onEngineThread], but ahead of everything already waiting there:
+     * frames, touches and requests. For what cannot wait, such as taking
+     * the floating characters' windows away when the user stops them.
+     */
+    fun onEngineThreadFirst(block: (Long) -> Unit) = handler.postAtFrontOfQueue { runWithHandle(block) }
+
+    private fun runWithHandle(block: (Long) -> Unit) {
         if (awake()) {
             try {
                 block(handle)

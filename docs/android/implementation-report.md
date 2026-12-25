@@ -25,7 +25,7 @@ Play, and getting there takes steps only the owner can take
 | Android | minSdk 26, targetSdk 37; `arm64-v8a` and `x86_64`; 16 KB pages |
 | Size | Release APK 24.5 MB, both ABIs |
 | Strings | English and Romanian, every user-facing string |
-| Tests | 41 native, 15 Kotlin unit, 21 instrumented; the desktop's own suite |
+| Tests | 41 native, 15 Kotlin unit, 22 instrumented; the desktop's own suite |
 
 ## What was built
 
@@ -141,6 +141,27 @@ turned up four faults:
    engine told where windows go only when a character moved. The
    instrumented test now counts their windows in and out of the editor.
 
+### Found on a phone
+
+9. **Floating characters left on screen after Stop.** Reported by the
+   owner from a phone: after **Stop** in the app, the characters stayed
+   still on screen for a few seconds. Once, they stayed until the app was
+   force stopped. The code had three causes, which the emulator never
+   showed:
+   - the windows' removal waited behind whatever was queued on the
+     engine's thread; it now goes first;
+   - a frame could wait a second for each window whose image the
+     compositor did not take, nine seconds at most; it now gives up at
+     the first;
+   - a frame between the removal and the engine's end put windows back,
+     and nothing took them away; no frame shows a window after Stop now.
+
+   Also, one window that cannot be taken away no longer keeps the others
+   on screen. On the emulator the windows go 45–65 ms after Stop, from the
+   app or the notification
+   ([floating.md](floating.md#what-was-verified)). An instrumented test
+   starts and stops them five times, and checks that none comes back.
+
 ## Known limitations
 
 - Floating characters need Vulkan; on devices that draw with OpenGL ES
@@ -154,8 +175,9 @@ turned up four faults:
 
 ## Not done, or not verified
 
-- **No real device.** Every run and measurement is on an emulator. Battery
-  use, real GPUs' drivers and real decoders are unknown.
+- **No real device in these checks.** Every run and measurement here is
+  on an emulator; the owner's phone found fault 9. Battery use, real
+  GPUs' drivers and real decoders are unknown.
 - **The system file picker was driven on the emulator only** (API 35):
   backup, restore, scene export and import, picture import. Not on a
   phone, and not by a test: an instrumented test cannot drive the

@@ -102,6 +102,17 @@ does, what Android allows, and what was verified.
   `OPSTR_SYSTEM_ALERT_WINDOW` and stops when the permission goes. Stopping
   removes every window, ends the engine and its thread, and takes the
   notification away.
+- **Stopping takes the windows away at once, and for good.** Their
+  removal goes ahead of everything waiting on the engine's thread, and
+  from then on no frame shows a window again. Before, a frame between the
+  removal and the engine's end could put windows back, and nothing then
+  took them away. A frame now waits at most about a second: the first
+  window whose image the compositor does not take within wgpu's second
+  ends it, where each window after it would have waited as long. That
+  window is drawn last at the next frame, so it cannot keep the others
+  still. If one window cannot be taken away, the others still go. The
+  log says how long it took: "8 floating window(s) taken away 55 ms after
+  stopping".
 - **Screen off or locked.** Overlays stay behind the lock screen, so the
   service holds the engine on `ACTION_SCREEN_OFF`. It runs again on
   `ACTION_USER_PRESENT`, or on `ACTION_SCREEN_ON` when no keyguard is
@@ -212,6 +223,7 @@ is not a phone: these numbers say nothing about a device's battery.
 | Permission taken back while floating | The service stopped by itself: 0 windows, no service, same process |
 | Rotation (app in front) | The stage became 2340×1080 and the characters were placed inside it again |
 | Stopping | No "Handler on a dead thread" warnings after the engine thread was changed to quit last |
+| Stopping, timed (25 Dec 2026) | The 8 windows were taken away 46–66 ms after **Stop** in the app (3 times) and 56 ms after **Stop** in the notification. With Android's overlay settings page hiding them: 49 ms. Started and stopped 0.15–1 s apart: 0 windows after, in 46–342 ms. The instrumented test, 5 rounds: 0 windows within 2 s, still 0 1.5 s later. The emulator did not show the fault reported from a phone: the old code passed the same test |
 | Editing (20 Dec 2026, 16-character scene) | `dumpsys window windows` counted 8 windows on the app's home and 0 in the editor. Still 0 in the library opened from it, in the system file picker, and back in the library after importing a picture. Still 0 back in the editor after adding the picture to the scene |
 | Leaving the editor | 0, 0, 3, then 8 windows, sampled every 0.25 s. The log reads "Took up the saved scene: 17 character(s)" before "Engine running"; the new picture floated with the others |
 | Home with the editor open | 8 windows over the launcher; 0 again back in the editor; 8 on the app's home |

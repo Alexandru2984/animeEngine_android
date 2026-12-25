@@ -54,8 +54,9 @@ so a second variant does not build the library again.
   every screen and back, the diagnostics and their Copy button, saving a
   scene, moving a character and undoing it, recreation and rotation, the
   wallpaper's backdrop and service, and the floating characters with and
-  without the overlay permission, and stepping aside from the editor (their
-  windows counted in `dumpsys window windows`); their Quick Settings tile
+  without the overlay permission, stepping aside from the editor, and
+  stopped five times over with no window left or back (their windows
+  counted in `dumpsys window windows`); their Quick Settings tile
   as declared, and its long press opening their screen.
 - **`EngineTest`** asks the app's engine directly, below the system's file
   picker (which a test cannot drive):

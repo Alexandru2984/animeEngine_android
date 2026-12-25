@@ -284,6 +284,27 @@ class AppTest {
         }
     }
 
+    /**
+     * Stopped, every window goes at once and none comes back, round after
+     * round. A frame between taking the windows away and ending the engine
+     * could put some back, frozen on screen until the app was stopped by force.
+     */
+    @Test
+    fun stoppingTakesEveryWindowAwayForGood() {
+        assumeTrue("the overlay permission is the user's to give", Settings.canDrawOverlays(anima))
+        home()
+        assumeFalse("OpenGL ES here: floatingStopsWhereItCannotBeSeeThrough", drawsWithOpenGl())
+        repeat(STOP_ROUNDS) { round ->
+            FloatingService.start(anima)
+            waitFor("the characters to float, round ${round + 1}") { characterWindows() > 0 }
+            FloatingService.stop(anima)
+            waitFor("every window to go, round ${round + 1}", STOPPED_WITHIN_MS) { floatingWindows() == 0 }
+            Thread.sleep(QUIET_MS)
+            assertEquals("windows back after stopping, round ${round + 1}", 0, floatingWindows())
+        }
+        waitFor("the service to stop") { !floatingServiceRunning() }
+    }
+
     /** Where they would stand in black boxes over the apps below, they stop by themselves. */
     @Test
     fun floatingStopsWhereItCannotBeSeeThrough() {
@@ -343,6 +364,13 @@ class AppTest {
         return CHARACTER_WINDOW.findAll(text).count()
     }
 
+    /** Every window of theirs on screen: the characters' and the marks'. */
+    private fun floatingWindows(): Int {
+        val dump = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window windows")
+        val text = ParcelFileDescriptor.AutoCloseInputStream(dump).bufferedReader().use { it.readText() }
+        return FLOATING_WINDOW.findAll(text).count()
+    }
+
     @Suppress("DEPRECATION") // Still answers with the caller's own services.
     private fun floatingServiceRunning(): Boolean =
         anima.getSystemService(ActivityManager::class.java)
@@ -355,5 +383,16 @@ class AppTest {
 
         /** A floating character's window in `dumpsys window windows`: its title, once each. */
         val CHARACTER_WINDOW = Regex("""^\s*Window #\d+ Window\{\S+ u\d+ animaEngine character\}""", RegexOption.MULTILINE)
+
+        /** Any window of theirs: a character's or the marks'. */
+        val FLOATING_WINDOW = Regex("""^\s*Window #\d+ Window\{\S+ u\d+ animaEngine (character|marks)\}""", RegexOption.MULTILINE)
+
+        const val STOP_ROUNDS = 5
+
+        /** Stopping is the user's tap: the windows go well within this, `dumpsys` included. */
+        const val STOPPED_WITHIN_MS = 2_000L
+
+        /** How long no window may come back after the last one went. */
+        const val QUIET_MS = 1_500L
     }
 }
