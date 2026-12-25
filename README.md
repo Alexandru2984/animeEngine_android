@@ -97,8 +97,10 @@ only through Android's file picker, one file at a time. Details:
 
 ## Known limitations
 
-- **Tested on the emulator only** (Android 15, and Android 8.0 for the
-  automated tests; x86_64). It has not been run on a phone. Smoothness, battery use and GPU memory on real devices
+- **Tested mostly on the emulator** (Android 15, and Android 8.0 for the
+  automated tests; x86_64). On a phone, only by its owner so far: that
+  found the floating characters left on screen after Stop, fixed in
+  0.1.0-alpha.3. Smoothness, battery use and GPU memory on real devices
   are unmeasured.
 - **Not on Android** from the desktop: Rhai scripts, sounds and
   reminders. The list and the reasons are in

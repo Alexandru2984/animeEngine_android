@@ -13,9 +13,10 @@ scene in the app, behind the home screen as a live wallpaper, and over
 other apps as floating characters. It is offline, and asks for no
 permission until a feature needs one.
 
-It has never run on a real phone. It is not signed. It is not on Google
-Play, and getting there takes steps only the owner can take
-([release.md](release.md)).
+On a phone it has run only in its owner's hands so far, which found
+fault 9. Its pre-releases are signed with the owner's key and offered on
+the website. It is not on Google Play, and getting there takes steps
+only the owner can take ([release.md](release.md)).
 
 | | |
 | --- | --- |
@@ -208,8 +209,8 @@ turned up four faults:
   resolve the Compose compiler plugin, which Android CI's identical build
   had resolved minutes before. The rerun passed, so it was taken for a
   passing fault of the repository, but this was not proven.
-- **Nothing is signed or published.** No key exists; there is no release,
-  no tag, and no Play Console entry.
+- **Not on Google Play yet.** The pre-releases on GitHub and the website
+  are signed with the owner's key.
 
 ## Next steps
 
